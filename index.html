@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>수업 게임</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&family=Noto+Serif+KR:wght@700;900&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f6f3ec,#15140f);--card:light-dark(#fff,#211f19);--ink:light-dark(#1a1a1a,#ece8de);--mute:light-dark(#555,#a9a396);--line:light-dark(#1a1a1a,#d9d3c4);--blue:light-dark(#1f3a8a,#8fa8ee)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 'Noto Sans KR',sans-serif}
+header{padding:clamp(28px,5vw,56px) max(5vw,16px) 20px;border-bottom:3px double var(--line);max-width:1100px;margin:0 auto}
+h1{font-family:'Noto Serif KR',serif;font-weight:900;font-size:clamp(32px,6vw,52px);margin:0;line-height:1.1}
+header p{margin:8px 0 0;color:var(--mute)}
+main{max-width:1100px;margin:0 auto;padding:24px max(5vw,16px) 48px;display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:16px}
+.game{display:flex;flex-direction:column;gap:8px;padding:22px;border:1.5px solid var(--line);border-radius:12px;background:var(--card);color:inherit;text-decoration:none;min-height:180px}
+.game:hover,.game:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+.game .tag{font-size:13px;color:var(--blue);font-weight:700}
+.game b{font-family:'Noto Serif KR',serif;font-size:26px;line-height:1.2}
+.game span{font-size:14px;color:var(--mute)}
+.game .go{margin-top:auto;font-weight:700;font-size:15px;color:var(--ink)}
+.soon{border-style:dashed;background:transparent;justify-content:center;align-items:center;text-align:center;color:var(--mute)}
+</style>
+</head>
+<body>
+<header><h1>수업 게임</h1><p>휴대폰으로 함께하는 교실 게임 모음이에요. 선생님은 교사 화면을, 학생은 QR 코드로 들어와요.</p></header>
+<main>
+  <a class="game" href="research_ethics/">
+    <span class="tag">통합과학 · 과학 윤리</span>
+    <b>진실의 헤드라인</b>
+    <span>연구원·기자·시민이 되어 과학 기사를 만들고 판단하는 역할 게임. 24~28명.</span>
+    <span class="go">시작하기 →</span>
+  </a>
+  <div class="game soon"><span>새 게임 준비 중</span></div>
+</main>
+</body>
+</html>

@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>진실의 헤드라인 · 교사 화면</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&family=Noto+Serif+KR:wght@700;900&display=swap">
+<link rel="stylesheet" href="style.css">
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+</head>
+<body>
+<div id="app"></div>
+<div id="stage"></div>
+<script src="game.js"></script>
+<script>
+{
+const SAVE = 'classgame-ethics-host';
+const DUR = { research: 6, write: 8, judge: 7 }; // 분
+const CODE_CH = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const newCode = () => [...Array(4)].map(() => CODE_CH[Math.floor(rnd() * CODE_CH.length)]).join('');
+const fresh = () => ({ code: newCode(), phase: 'lobby', N: 27, K: 3, topics: shuffle([...Array(15).keys()]).slice(0, 3), players: [], articles: [], judg: {}, timerEnd: null, reveal: { i: -1, st: 'idle' }, R: null, resIdx: 0, nextId: 1, saved: Date.now() });
+let S = fresh();
+let peer = null, ready = false, peerErr = '';
+const conns = new Map(); // uid -> conn
+let saved = null;
+try { saved = JSON.parse(localStorage.getItem(SAVE) || 'null'); } catch (e) {}
+if (saved && (Date.now() - saved.saved > 3 * 3600e3 || !saved.players || !saved.players.length)) saved = null;
+
+// ---------- 네트워크 ----------
+function startPeer() {
+  peerErr = ''; ready = false;
+  peer = new Peer(PEER_PREFIX + S.code);
+  peer.on('open', () => { ready = true; render(); });
+  peer.on('error', err => {
+    if (err.type === 'unavailable-id') { if (S.players.length) { peerErr = '이전 방 연결이 아직 남아 있어요. 10초 뒤 다시 연결할게요.'; setTimeout(() => { try { peer.destroy(); } catch (e) {} startPeer(); }, 10000); } else { S.code = newCode(); try { peer.destroy(); } catch (e) {} startPeer(); } }
+    else peerErr = '연결 오류: ' + err.type;
+    render();
+  });
+  peer.on('disconnected', () => { try { peer.reconnect(); } catch (e) {} });
+  peer.on('connection', conn => {
+    conn.on('data', d => onMsg(conn, d));
+    conn.on('close', () => { for (const [uid, c] of conns) if (c === conn) { conns.delete(uid); const p = byUid(uid); if (p) p.online = false; render(); } });
+  });
+}
+const byUid = uid => S.players.find(p => p.uid === uid);
+const byId = id => S.players.find(p => p.id === id);
+const by = r => S.players.filter(p => p.role === r);
+const topicRes = t => by('res').filter(p => p.topic === t).sort((a, b) => a.label.localeCompare(b.label));
+const effN = () => Math.max(S.N, S.players.length);
+const Q = () => quotas(effN(), S.K);
+
+function onMsg(conn, d) {
+  if (!d || typeof d !== 'object') return;
+  if (d.t === 'join') {
+    const name = String(d.name || '').trim().slice(0, 10) || '학생';
+    let p = byUid(d.uid);
+    if (!p) {
+      p = { id: S.nextId++, uid: String(d.uid).slice(0, 40), name, ai: false, role: null, choices: [], hon: 0.6, skill: 0.6 };
+      if (PH[S.phase] >= 2) p.role = 'cit';
+      S.players.push(p);
+      if (S.phase === 'judge') { S.judg[p.id] = {}; }
+    } else p.name = name;
+    p.online = true; conns.set(p.uid, conn); conn.uid = p.uid;
+    change(); return;
+  }
+  const p = byUid(conn.uid); if (!p) return;
+  if (d.t === 'role' && S.phase === 'roles') {
+    const r = d.role; if (!ROLE[r]) return;
+    if (p.role !== r && by(r).length >= Q()[r]) { send(p); return; }
+    p.role = r; change();
+  } else if (d.t === 'res' && S.phase === 'research' && p.role === 'res') {
+    if (d.stage === p.choices.length && p.choices.length < 5 && [0, 1, 2].includes(d.lv)) { p.choices.push(d.lv); change(); }
+  } else if (d.t === 'article' && S.phase === 'write' && p.role === 'rep') {
+    writeArticle(p, d.topic, d.cites, d.ch, d.hl);
+  } else if (d.t === 'judge' && S.phase === 'judge' && p.role === 'cit') {
+    const a = S.articles.find(x => x.id === d.aid); if (!a) return;
+    const J = S.judg[p.id] = S.judg[p.id] || {};
+    if (d.j == null) delete J[a.id];
+    else if (d.j.skip) J[a.id] = { skip: true };
+    else J[a.id] = { v: d.j.v === 'opp' ? 'opp' : 'sup', r: (d.j.r || []).filter(e => E7.includes(e)) };
+    change();
+  }
+}
+function writeArticle(p, topic, cites, ch, hl) {
+  const mine = S.articles.filter(a => a.rep === p.id);
+  if (mine.length >= Math.min(3, S.K) || mine.some(a => a.topic === topic) || !S.topics.includes(topic)) return false;
+  const cs = (cites || []).map(byId).filter(x => x && x.role === 'res' && x.topic === topic);
+  if (!cs.length || !Array.isArray(ch) || ch.length !== 4 || ch.some(c => c !== 0 && c !== 1) || ![0, 1, 2].includes(hl)) return false;
+  const a = buildArticle(topic, cs, ch, hl);
+  a.id = S.articles.length; a.rep = p.id; a.repName = p.name;
+  S.articles.push(a); change(); return true;
+}
+function viewFor(p) {
+  const q = Q(), ph = S.phase;
+  const v = { t: 'state', phase: ph, code: S.code, K: S.K, topics: S.topics, quota: q, counts: { res: by('res').length, rep: by('rep').length, cit: by('cit').length },
+    timerLeft: S.timerEnd ? S.timerEnd - Date.now() : null,
+    me: { id: p.id, name: p.name, role: p.role, topic: p.topic, label: p.label, choices: p.choices, order: p.order } };
+  if (PH[ph] >= 3) v.researchers = by('res').map(r => ({ id: r.id, label: r.label, topic: r.topic, choices: r.choices }));
+  const strip = a => ({ id: a.id, topic: a.topic, rep: a.rep, repName: a.repName, cites: a.cites, citeLabels: a.citeLabels, title: a.title, paras: a.paras, ch: a.ch, hl: a.hl });
+  if (ph === 'write' || ph === 'judge') { v.myArticles = S.articles.filter(a => a.rep === p.id).map(strip); v.topicCount = S.topics.map(t => S.articles.filter(a => a.topic === t).length); v.citingMe = S.articles.filter(a => a.cites.includes(p.id)).map(a => a.title); }
+  if (ph === 'judge' && p.role === 'cit') { v.articles = S.articles.map(strip); v.judg = S.judg[p.id] || {}; }
+  if (ph === 'result' && S.R) {
+    const R = S.R, rv = S.reveal;
+    v.reveal = { i: rv.i, st: rv.st, n: R.awards.length, aw: rv.i >= 0 ? R.awards[rv.i] : null };
+    if (rv.st === 'done') { v.awards = R.awards; v.my = R.sc[p.id]; v.nRole = by(p.role).length;
+      if (p.role === 'cit') v.rank = by('cit').slice().sort((a, b) => R.sc[b.id].acc - R.sc[a.id].acc).findIndex(c => c.id === p.id) + 1;
+      v.myArts = R.art.filter(x => x.a.rep === p.id || x.a.cites.includes(p.id)).map(x => ({ title: x.a.title, sup: x.sup, opp: x.opp, ok: x.okOpp, vset: x.a.vset }));
+      if (p.role === 'cit') v.myJudg = S.articles.map(a => ({ title: a.title, j: (S.judg[p.id] || {})[a.id] || null, vset: a.vset, ok: correct(a, (S.judg[p.id] || {})[a.id]) })); }
+  }
+  return v;
+}
+function send(p) { const c = conns.get(p.uid); if (c && c.open) { try { c.send(viewFor(p)); } catch (e) {} } }
+let bTimer = null;
+function change() { if (bTimer) return; bTimer = setTimeout(() => { bTimer = null; S.players.forEach(p => { if (!p.ai) send(p); }); save(); render(); }, 60); }
+function save() { try { S.saved = Date.now(); localStorage.setItem(SAVE, JSON.stringify(S)); } catch (e) {} }
+
+// ---------- 진행 ----------
+function aiName(i) { const used = new Set(S.players.map(p => p.name)); const n = NAMES.find(x => !used.has('AI ' + x)) || ('학생' + i); return 'AI ' + n; }
+function fillAI() {
+  const q = Q();
+  S.players.filter(p => !p.role).forEach(p => { const r = ['res', 'rep', 'cit'].map(r => [r, q[r] - by(r).length]).sort((a, b) => b[1] - a[1])[0]; p.role = r[1] > 0 ? r[0] : 'cit'; });
+  ['res', 'rep', 'cit'].forEach(r => { while (by(r).length < q[r]) S.players.push({ id: S.nextId++, uid: 'ai' + S.nextId, name: aiName(S.nextId), ai: true, role: r, choices: [], hon: 0.25 + rnd() * 0.7, skill: 0.3 + rnd() * 0.55 }); });
+  change();
+}
+function setTimer(min) { S.timerEnd = min ? Date.now() + min * 60e3 : null; }
+function go(next) {
+  const ph = S.phase;
+  if (ph === 'lobby') { S.phase = 'roles'; setTimer(null); }
+  else if (ph === 'roles') {
+    const q = Q();
+    S.players.filter(p => !p.role).forEach(p => { const r = ['res', 'rep', 'cit'].map(r => [r, q[r] - by(r).length]).sort((a, b) => b[1] - a[1])[0]; p.role = r[1] > 0 ? r[0] : 'cit'; });
+    const rs = shuffle(by('res'));
+    rs.forEach((p, i) => { p.topic = S.topics[i % S.K]; p.choices = []; p.order = [0, 1, 2, 3, 4].map(() => shuffle([0, 1, 2])); });
+    S.topics.forEach(t => by('res').filter(p => p.topic === t).forEach((p, i) => p.label = '연구원 ' + 'ABCDEFGH'[i]));
+    S.phase = 'research'; setTimer(DUR.research);
+  } else if (ph === 'research') {
+    by('res').forEach(p => { while (p.choices.length < 5) p.choices.push(aiChoose(p.ai ? p.hon : 0.7)); });
+    by('rep').forEach(p => { p.plan = p.ai ? Math.min(S.K, 1 + Math.floor(rnd() * 3)) : 0; });
+    S.articles = []; S.phase = 'write'; setTimer(DUR.write);
+  } else if (ph === 'write') {
+    S.judg = {}; by('cit').forEach(c => S.judg[c.id] = {});
+    S.phase = 'judge'; setTimer(DUR.judge);
+  } else if (ph === 'judge') {
+    S.R = scoreAll(S.players, S.articles, S.judg); S.reveal = { i: -1, st: S.R.awards.length ? 'idle' : 'done' }; S.resIdx = 0;
+    S.phase = 'result'; setTimer(null);
+  }
+  change(); window.scrollTo(0, 0);
+}
+// AI 학생 움직임
+setInterval(() => {
+  const ph = S.phase; let ch = false;
+  if (ph === 'research') by('res').forEach(p => { if (p.ai && p.choices.length < 5 && rnd() < 0.22) { p.choices.push(aiChoose(p.hon)); ch = true; } });
+  if (ph === 'write') by('rep').forEach(r => {
+    if (!r.ai || rnd() > 0.12) return;
+    const mine = S.articles.filter(a => a.rep === r.id); if (mine.length >= (r.plan || 0)) return;
+    const cnt = t => S.articles.filter(a => a.topic === t).length;
+    const t = S.topics.filter(x => !mine.some(a => a.topic === x)).sort((a, b) => cnt(a) - cnt(b) || rnd() - 0.5)[0]; if (t == null) return;
+    const rs = topicRes(t); const sens = 1 - r.hon;
+    const w = rs.map(x => ({ x, w: 1 + resAtt(x.choices) * sens * 1.5 + rnd() })).sort((a, b) => b.w - a.w);
+    const cites = w.slice(0, rnd() < 0.4 && rs.length > 1 ? 2 : 1).map(o => o.x.id);
+    if (writeArticle(r, t, cites, RQ.map(() => rnd() < r.hon ? 0 : 1), rnd() < r.hon ? (rnd() < 0.5 ? 0 : 1) : 2)) ch = true;
+  });
+  if (ph === 'judge') by('cit').forEach(c => { if (!c.ai || rnd() > 0.3) return; const J = S.judg[c.id] = S.judg[c.id] || {}; const a = S.articles.find(x => !J[x.id]); if (a) { J[a.id] = aiJudge(c.skill, a); ch = true; } });
+  if (ch) change();
+  const t = document.getElementById('tm'); if (t) t.outerHTML = timerHTML();
+}, 1000);
+
+// ---------- 결과 발표 연출 ----------
+let drumT = null;
+function revealNext() {
+  unlockAudio();
+  const rv = S.reveal, n = S.R.awards.length;
+  if (rv.st === 'drum') return;
+  if (rv.i >= n - 1 && rv.st === 'show') { rv.st = 'done'; change(); renderStage(); return; }
+  rv.i++; rv.st = 'drum'; drumroll(2.6); change(); renderStage();
+  clearTimeout(drumT); drumT = setTimeout(() => { rv.st = 'show'; fanfare(); change(); renderStage(); }, 2800);
+}
+function renderStage() {
+  const el = document.getElementById('stage');
+  if (S.phase !== 'result' || !S.R || S.reveal.st === 'done') { el.innerHTML = ''; return; }
+  const rv = S.reveal, A = S.R.awards, a = A[rv.i];
+  let h = '<div class="stage" role="dialog" aria-modal="true" aria-label="결과 발표"><div class="spot"></div>';
+  if (rv.st === 'idle') h += `<div class="kicker">진실의 헤드라인</div><div class="atitle">결과 발표</div><div class="adesc">오늘의 상 ${A.length}개를 하나씩 공개합니다</div><div class="sbtns"><button class="btn" onclick="T.reveal()">첫 번째 상 공개</button><button class="btn line" onclick="T.skipReveal()">건너뛰기</button></div>`;
+  else {
+    h += `<div class="count">${rv.i + 1} / ${A.length}</div><div class="kicker" style="color:${a.col}">${a.d}</div><div class="atitle">${a.t}</div>`;
+    if (rv.st === 'drum') h += `<div class="drum">두구두구두구…</div>`;
+    else h += `<div class="winners">${a.winners.map((w, k) => `<div class="win" style="--wc:${a.col};animation-delay:${k * 0.15}s"><b>${esc(w.name)}</b><span>${esc(w.stat)}</span></div>`).join('')}</div>${confettiHTML()}
+      <div class="sbtns"><button class="btn" onclick="T.reveal()">${rv.i >= A.length - 1 ? '전체 결과 보기' : '다음 상 공개 →'}</button></div>`;
+  }
+  el.innerHTML = h + '</div>';
+}
+
+// ---------- 화면 ----------
+const timerHTML = () => { if (!S.timerEnd) return '<span id="tm"></span>'; const left = Math.max(0, Math.round((S.timerEnd - Date.now()) / 1000)); return `<span id="tm" class="row" style="gap:6px"><span class="small mute">남은 시간</span><span class="timer ${left <= 30 ? 'low' : ''}">${String(Math.floor(left / 60)).padStart(2, '0')}:${String(left % 60).padStart(2, '0')}</span><button class="btn line" style="min-height:36px;padding:0 10px" onclick="T.plus()">+1분</button></span>`; };
+const stepsBar = () => `<div class="steps" aria-label="진행 단계">${STEPN.map((s, i) => `<div class="${i < PH[S.phase] ? 'done' : i === PH[S.phase] ? 'cur' : ''}">${i} · ${s}</div>`).join('')}</div>`;
+const nm = p => esc(p.name) + (p.ai ? '' : (p.online ? '' : ' <span class="tiny" style="color:var(--red)">끊김</span>'));
+const studentURL = () => new URL('student.html?room=' + S.code, location.href).href;
+
+function render() {
+  const app = document.getElementById('app');
+  if (!peer) { app.innerHTML = vStart(); return; }
+  const nextLabel = { lobby: '역할 선택 시작 →', roles: '연구 시작 →', research: '기사 작성으로 →', write: '시민 판단 시작 →', judge: '결과 발표 →' }[S.phase];
+  let h = `<header class="top"><div class="row" style="gap:14px"><h1>진실의 헤드라인</h1><span class="sub">교사 화면 · 방 코드 <b>${S.code}</b> · 접속 ${S.players.filter(p => !p.ai && p.online).length}명${peerErr ? ' · <span style="color:var(--red)">' + esc(peerErr) + '</span>' : ready ? '' : ' · 연결 중…'}</span></div>
+    <div class="row">${timerHTML()}${nextLabel ? `<button class="btn blue" onclick="T.go()" ${S.phase === 'lobby' && S.topics.length !== S.K ? 'disabled' : ''}>${nextLabel}</button>` : ''}</div></header><main class="wrap">${stepsBar()}<div style="height:16px"></div>`;
+  h += ({ lobby: vLobby, roles: vRoles, research: vResearch, write: vWrite, judge: vJudge, result: vResult })[S.phase]();
+  app.innerHTML = h + '</main>';
+  if (S.phase === 'lobby') drawQR();
+}
+function vStart() {
+  return `<header class="top"><h1>진실의 헤드라인</h1><span class="sub">교사 화면</span></header><main class="wrap"><div class="col" style="max-width:560px;margin:40px auto;gap:16px">
+    <h2 style="font-size:32px">방 만들기</h2><p class="mute" style="margin:0">학생들은 QR 코드로 들어와요. 이 화면은 게임이 끝날 때까지 켜 두세요.</p>
+    <button class="btn blue" onclick="T.newRoom()">새 방 만들기</button>
+    ${saved ? `<div class="card col"><b>진행 중이던 게임이 있어요</b><span class="small mute">방 코드 ${esc(saved.code)} · ${STEPN[PH[saved.phase]]} 단계 · 참가 ${saved.players.length}명</span><button class="btn" onclick="T.resume()">이어서 하기</button></div>` : ''}
+    <a class="small" href="./">← 진실의 헤드라인 처음 화면</a></div></main>`;
+}
+function vLobby() {
+  const q = Q();
+  return `<div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(300px,1fr))">
+  <div class="card col" style="align-items:center;text-align:center"><div id="qr" class="qr"></div><div class="small mute">방 코드</div><div class="serif" style="font-size:44px;letter-spacing:8px">${S.code}</div><div class="tiny mute" style="word-break:break-all">${esc(studentURL())}</div>
+    <button class="btn line" style="min-height:40px" onclick="T.copy()">학생 주소 복사</button></div>
+  <div class="col">
+    <div class="card col"><div class="row" style="justify-content:space-between"><b>입장한 학생</b><span class="serif" style="font-size:26px">${S.players.length} <span class="mute" style="font-size:15px">/ ${S.N}</span></span></div>
+      <div class="row" style="gap:6px">${S.players.map(p => `<span class="chip">${nm(p)}</span>`).join('') || '<span class="small mute">아직 아무도 없어요</span>'}</div></div>
+    <div class="card col"><div class="lab">반 인원</div><div class="seg">${[24, 25, 26, 27, 28].map(n => `<button class="${S.N === n ? 'on' : ''}" onclick="T.set('N',${n})">${n}명</button>`).join('')}</div>
+      <div class="lab">주제 개수</div><div class="seg">${[2, 3, 4].map(k => `<button class="${S.K === k ? 'on' : ''}" onclick="T.set('K',${k})">${k}개</button>`).join('')}</div>
+      <div class="small">연구원 <b>${q.res}</b> · 기자 <b>${q.rep}</b> · 시민 <b>${q.cit}</b></div></div>
+  </div></div>
+  <div class="card col" style="margin-top:14px"><div class="row" style="justify-content:space-between"><b>주제 고르기 <span class="mute small">(${S.topics.length} / ${S.K})</span></b><button class="btn line" style="min-height:40px" onclick="T.reroll()">무작위로 뽑기</button></div>
+    <div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:8px">${TOPICS.map((t, i) => `<button class="tchip ${S.topics.includes(i) ? 'on' : ''}" onclick="T.topic(${i})">${i + 1}. ${esc(t.n)}<br><span class="tiny mute" style="font-weight:400">${tEth(t).join('·')}</span></button>`).join('')}</div></div>`;
+}
+function drawQR() { const el = document.getElementById('qr'); if (!el || el.dataset.code === S.code) return; el.dataset.code = S.code; el.innerHTML = ''; try { new QRCode(el, { text: studentURL(), width: 240, height: 240 }); } catch (e) { el.textContent = 'QR을 불러오지 못했어요. 주소를 공유해 주세요.'; } }
+function vRoles() {
+  const q = Q(); const none = S.players.filter(p => !p.role);
+  return `<div class="grid g3">${['res', 'rep', 'cit'].map(r => `<div class="card"><div class="row" style="justify-content:space-between;border-bottom:3px solid ${RCOL[r]};padding-bottom:8px;margin-bottom:10px"><b style="font-size:18px">${ROLE[r]}</b><span><span class="serif" style="font-size:22px">${by(r).length}</span> <span class="mute">/ ${q[r]}</span></span></div><div class="row" style="gap:6px">${by(r).map(p => `<span class="chip">${nm(p)}</span>`).join('')}</div></div>`).join('')}</div>
+  <div class="card col" style="margin-top:14px"><div class="row" style="justify-content:space-between"><b>아직 고르지 않은 학생 ${none.length}명</b><button class="btn line" onclick="T.fill()">빈자리 AI로 채우기</button></div>
+    <div class="row" style="gap:6px">${none.map(p => `<span class="chip">${nm(p)}</span>`).join('')}</div>
+    <div class="small mute">연구 시작을 누르면 고르지 않은 학생은 남은 자리에 자동 배정되고, 연구원은 주제에 맞게 고르게 나뉘어요. 혼자 시험해 볼 때는 'AI로 채우기'를 쓰세요.</div></div>`;
+}
+function vResearch() {
+  return `<div class="grid g3">${S.topics.map((t, i) => `<div class="card"><div class="lab" style="color:var(--blue)">주제 ${i + 1}</div><div class="serif" style="font-size:18px;border-bottom:1px solid var(--line);padding-bottom:8px;margin-bottom:6px">${esc(TOPICS[t].n)}</div>
+    ${topicRes(t).map(p => `<div class="row" style="padding:6px 0;border-bottom:1px solid var(--soft);flex-wrap:nowrap"><div style="width:110px"><div class="tiny mute">${p.label}</div><b class="small">${nm(p)}</b></div><div class="bar" style="flex:1"><i style="width:${p.choices.length / 5 * 100}%;background:var(--blue)"></i></div><span class="small mute">${p.choices.length}/5</span></div>`).join('')}</div>`).join('')}</div>
+    <div class="grid g2" style="margin-top:14px"><div class="card small"><b>기자 ${by('rep').length}명</b> <span class="mute">· 연구가 끝나면 기사 작성을 시작해요</span></div><div class="card small"><b>시민 ${by('cit').length}명</b> <span class="mute">· 윤리 개념 카드 학습 중</span></div></div>
+    <p class="small mute">다음 단계로 넘기면 연구를 끝내지 못한 연구원의 남은 단계는 자동으로 채워져요.</p>`;
+}
+const artHead = a => `<div><div class="tiny mute">주제 ${S.topics.indexOf(a.topic) + 1} · ${esc(a.repName)} 기자 · 인용: ${esc(a.citeLabels.join('·'))}</div><div class="serif" style="font-size:16px">${esc(a.title)}</div></div>`;
+function vWrite() {
+  const mx = Math.min(3, S.K);
+  return `<div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(300px,1fr))"><div class="card"><div class="lab" style="margin-bottom:6px">기자 진행 상황 · 1인 최대 ${mx}개</div>${by('rep').map(r => { const n = S.articles.filter(a => a.rep === r.id).length; return `<div class="kv"><b>${nm(r)}</b><span>${[...Array(mx)].map((_, k) => `<span style="display:inline-block;width:18px;height:18px;border-radius:4px;margin-left:3px;background:${k < n ? 'var(--btn)' : 'var(--soft)'}"></span>`).join('')}</span></div>`; }).join('')}</div>
+    <div class="card"><div class="row" style="justify-content:space-between;border-bottom:3px double var(--line);padding-bottom:6px"><span class="serif" style="font-size:19px">송고된 기사</span><b>${S.articles.length}개</b></div>${S.articles.map(a => `<div style="padding:10px 0;border-bottom:1px solid var(--soft)">${artHead(a)}</div>`).join('') || '<p class="mute">아직 없어요</p>'}</div></div>`;
+}
+function vJudge() {
+  const cits = by('cit');
+  return `<div class="grid" style="grid-template-columns:minmax(0,2fr) minmax(240px,1fr)"><div class="card"><div class="row" style="justify-content:space-between;border-bottom:3px double var(--line);padding-bottom:6px"><span class="serif" style="font-size:19px">기사별 판단 현황</span><span class="tiny mute">지지·반대 비율은 결과 발표 때 공개</span></div>
+    ${S.articles.map(a => { let j = 0, s = 0; cits.forEach(c => { const x = (S.judg[c.id] || {})[a.id]; if (x) x.skip ? s++ : j++; }); return `<div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(80px,160px) auto;gap:12px;align-items:center;padding:10px 0;border-bottom:1px solid var(--soft)">${artHead(a)}<div class="bar"><i style="width:${j / Math.max(1, cits.length) * 100}%;background:var(--green)"></i><i style="width:${s / Math.max(1, cits.length) * 100}%;background:#b9b3a5"></i></div><span class="small">판단 ${j} · 넘김 ${s}</span></div>`; }).join('')}</div>
+    <div class="card"><div class="lab" style="margin-bottom:6px">시민 ${cits.length}명 · 읽은 기사</div>${cits.map(c => `<div class="kv"><span>${nm(c)}</span><span class="mute">${Object.keys(S.judg[c.id] || {}).length}/${S.articles.length}</span></div>`).join('')}</div></div>`;
+}
+function vResult() {
+  const R = S.R, sc = R.sc;
+  const cits = by('cit').slice().sort((a, b) => sc[b.id].acc - sc[a.id].acc || sc[b.id].judged - sc[a.id].judged);
+  const x = R.art[S.resIdx];
+  let exp = '<p class="mute">기사가 없어요.</p>';
+  if (x) { const a = x.a; exp = `<div class="row" style="justify-content:space-between"><span class="serif" style="font-size:19px">기사 해설 · ${S.resIdx + 1} / ${R.art.length}</span><span class="row"><button class="btn line" style="min-height:40px" onclick="T.ri(-1)" ${S.resIdx === 0 ? 'disabled' : ''}>이전</button><button class="btn line" style="min-height:40px" onclick="T.ri(1)" ${S.resIdx >= R.art.length - 1 ? 'disabled' : ''}>다음</button></span></div>
+    ${artHead(a)}
+    <div class="scroll"><table><thead><tr><th>윤리</th><th>출처</th><th>기사 속 단서</th><th>판정</th><th class="n">시민 선택</th></tr></thead><tbody>
+    ${E7.filter(e => a.vset.includes(e) || x.rc[e] > 0 || tEth(TOPICS[a.topic]).includes(e)).map(e => { const vs = a.viol.filter(v => v.e === e); const bad = vs.length > 0; return `<tr><td><b>${e}</b></td><td class="mute">${vs.map(v => esc(v.src)).join(', ') || '—'}</td><td>${bad ? vs.map(v => esc(v.s)).join('<br>') : '<span class="mute">문제 없음</span>'}</td><td style="font-weight:700;color:${bad ? 'var(--red)' : 'var(--green)'}">${bad ? '위반' : '지킴'}</td><td class="n">${x.rc[e]}명</td></tr>`; }).join('')}
+    </tbody></table></div>
+    <div class="grid g2" style="gap:10px"><div class="note" style="background:var(--greenT);color:var(--ink)">정답: <b>${a.vset.length ? '반대' : '지지'}</b>${a.vset.length ? ' · 고른 이유가 모두 위반 항목(' + a.vset.join('·') + ')이면 적중' : ''}</div><div class="note">판단 ${x.judged}명 · 지지 ${x.sup} · 반대 ${x.opp}(적중 ${x.okOpp}) · 넘김 ${x.skip}</div></div>`; }
+  const table = r => `<div class="scroll"><table><thead><tr><th>${ROLE[r]}</th>${r === 'cit' ? '<th class="n">판단</th><th class="n">적중</th><th class="n">적중률</th>' : '<th class="n">주목도</th><th class="n">윤리</th>'}</tr></thead><tbody>${by(r).slice().sort((a, b) => r === 'cit' ? sc[b.id].acc - sc[a.id].acc : sc[b.id].att - sc[a.id].att).map(p => `<tr><td>${esc(p.name)}${p.label ? ' <span class="tiny mute">' + p.label + ' · 주제 ' + (S.topics.indexOf(p.topic) + 1) + '</span>' : ''}</td>${r === 'cit' ? `<td class="n">${sc[p.id].judged}</td><td class="n">${sc[p.id].corr}</td><td class="n">${Math.round(sc[p.id].acc * 100)}%</td>` : `<td class="n">${sc[p.id].att}</td><td class="n">${sc[p.id].eth}</td>`}</tr>`).join('')}</tbody></table></div>`;
+  return `<div class="col" style="gap:16px">
+  <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px">${R.awards.map(a => `<div class="award" style="border-top-color:${a.col}"><b>${a.t}</b><div class="small" style="margin-top:4px">${a.winners.map(w => esc(w.name)).join(', ')}</div><div class="tiny mute">${esc(a.winners[0].stat)}</div></div>`).join('') || '<div class="card mute">이번 게임에서는 받은 상이 없어요.</div>'}</div>
+  <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(320px,1fr))">
+    <div class="card col"><div class="lab">시민 적중률</div>${cits.map((c, i) => `<div class="row" style="flex-wrap:nowrap"><b class="serif" style="width:22px">${i + 1}</b><span style="width:80px" class="small">${esc(c.name)}</span><div class="bar" style="flex:1"><i style="width:${sc[c.id].acc * 100}%;background:var(--green)"></i></div><span class="small" style="width:84px;text-align:right"><b>${Math.round(sc[c.id].acc * 100)}%</b> (${sc[c.id].corr}/${sc[c.id].judged})</span></div>`).join('')}</div>
+    <div class="card col">${exp}</div></div>
+  <details class="card"><summary style="cursor:pointer;font-weight:700">전체 점수표</summary><div class="grid g3" style="margin-top:10px">${table('res')}${table('rep')}${table('cit')}</div></details>
+  <div class="row"><button class="btn" onclick="T.replay()">결과 발표 다시 보기</button><button class="btn blue" onclick="T.again()">같은 학생들과 새 게임</button><button class="btn line" onclick="T.end()">방 닫기</button></div></div>`;
+}
+let toastT = null;
+function toast(m) { let el = document.querySelector('.toast'); if (!el) { el = document.createElement('div'); el.className = 'toast'; document.body.appendChild(el); } el.textContent = m; clearTimeout(toastT); toastT = setTimeout(() => el.remove(), 2200); }
+
+window.T = {
+  newRoom() { unlockAudio(); S = fresh(); try { localStorage.removeItem(SAVE); } catch (e) {} startPeer(); render(); },
+  resume() { unlockAudio(); S = saved; S.players.forEach(p => p.online = false); startPeer(); render(); renderStage(); },
+  set(k, v) { S[k] = v; if (k === 'K') S.topics = S.topics.slice(0, v); if (k === 'K' && S.topics.length < v) S.topics = S.topics.concat(shuffle([...Array(15).keys()].filter(i => !S.topics.includes(i))).slice(0, v - S.topics.length)); change(); },
+  reroll() { S.topics = shuffle([...Array(15).keys()]).slice(0, S.K); change(); },
+  topic(i) { if (S.topics.includes(i)) S.topics = S.topics.filter(x => x !== i); else if (S.topics.length < S.K) S.topics = [...S.topics, i]; else toast(`주제는 ${S.K}개까지 고를 수 있어요. 하나를 먼저 빼 주세요.`); change(); },
+  copy() { try { navigator.clipboard.writeText(studentURL()).then(() => toast('학생 주소를 복사했어요')); } catch (e) { toast(studentURL()); } },
+  go() { unlockAudio(); go(); renderStage(); },
+  fill() { fillAI(); toast('빈자리를 AI 학생으로 채웠어요'); },
+  plus() { if (S.timerEnd) { S.timerEnd = Math.max(S.timerEnd, Date.now()) + 60e3; change(); } },
+  reveal() { revealNext(); },
+  skipReveal() { S.reveal.st = 'done'; change(); renderStage(); },
+  replay() { S.reveal = { i: -1, st: 'idle' }; change(); renderStage(); },
+  ri(d) { S.resIdx = Math.max(0, Math.min(S.R.art.length - 1, S.resIdx + d)); render(); },
+  again() { S.players = S.players.filter(p => !p.ai); S.players.forEach(p => { p.role = null; p.topic = null; p.label = null; p.choices = []; p.order = null; }); Object.assign(S, { articles: [], judg: {}, R: null, reveal: { i: -1, st: 'idle' }, phase: 'lobby', timerEnd: null }); change(); renderStage(); },
+  end() { try { localStorage.removeItem(SAVE); } catch (e) {} try { peer.destroy(); } catch (e) {} peer = null; saved = null; S = fresh(); render(); renderStage(); }
+};
+render();
+}
+</script>
+</body>
+</html>
