@@ -113,9 +113,9 @@ const RQ = [
 const NAMES = ['서준','하은','지호','민서','도윤','서연','시우','지유','예준','하윤','주원','수아','건우','지아','현우','다은','유준','채원','은우','소율','준서','윤서','지환','예린','태윤','하린','민재','서아'];
 
 /* ===== 공통 로직 ===== */
-const ROLE = {res:'연구원', rep:'기자', cit:'시민'};
+const ROLE = {res:'연구원', rep:'기자', cit:'시민', all:'연구원·기자·시민'};
 const RCOL = {res:'var(--blue)', rep:'var(--btn)', cit:'var(--green)'};
-const RHEX = {res:'#1f3a8a', rep:'#1a1a1a', cit:'#2f6b4f'};
+const RHEX = {res:'#1f3a8a', rep:'#1a1a1a', cit:'#2f6b4f', all:'#5b3f8a'};
 const STEPN = ['입장(QR)','역할 선택','연구','기사 작성','시민 판단','결과'];
 const PH = {lobby:0, roles:1, research:2, write:3, judge:4, result:5};
 const rnd = Math.random, pick = a => a[Math.floor(rnd()*a.length)];
@@ -181,29 +181,36 @@ function aiJudge(skill, a) {
   if (a.hl === 2 && det.size === 0 && rnd() < 0.3) return { v:'sup', r:[] };
   return det.size ? { v:'opp', r:[...det] } : { v:'sup', r:[] };
 }
+// role 'all' = 개인 모드(한 사람이 연구원·기자·시민을 모두 맡음)
+const hasRole = (p, r) => p.role === r || p.role === 'all';
+const ownArticle = (a, pid) => a.rep === pid || a.cites.includes(pid);
 // players: [{id,name,role,label,topic,choices}], articles: [{...,id,rep}], judg: {citId:{aid:j}}
 function scoreAll(players, articles, judg) {
-  const by = r => players.filter(p => p.role === r);
-  const lab = {}; players.forEach(p => { if (p.role === 'res') lab[p.id] = p; });
+  const by = r => players.filter(p => hasRole(p, r));
+  const lab = {}; players.forEach(p => { if (hasRole(p, 'res')) lab[p.id] = p; });
   const art = articles.map(a => { let sup = 0, opp = 0, ok = 0, skip = 0, judged = 0; const rc = {}; E7.forEach(e => rc[e] = 0);
     by('cit').forEach(c => { const j = (judg[c.id] || {})[a.id]; if (!j) return; if (j.skip) { skip++; return; } judged++; if (j.v === 'sup') sup++; else { opp++; j.r.forEach(e => rc[e]++); if (correct(a, j)) ok++; } });
     return { a, sup, opp, okOpp: ok, skip, judged, rc }; });
   const sc = {};
-  players.forEach(p => sc[p.id] = { att:0, eth:0, corr:0, judged:0, acc:0 });
-  by('res').forEach(p => { sc[p.id].eth = resEth(p.choices); sc[p.id].att = resAtt(p.choices); });
+  players.forEach(p => sc[p.id] = { res: { att:0, eth:0 }, rep: { att:0, eth:0 }, cit: { eth:0, corr:0, judged:0, acc:0 } });
+  by('res').forEach(p => { sc[p.id].res.eth = resEth(p.choices); sc[p.id].res.att = resAtt(p.choices); });
   art.forEach(x => { const a = x.a; const culprits = new Set(a.viol.filter(v => v.src !== '기자').map(v => v.src));
-    a.cites.forEach(id => { if (!sc[id]) return; sc[id].att += x.sup - (culprits.has(lab[id].label) ? x.okOpp : 0); });
-    if (sc[a.rep]) { sc[a.rep].att += x.sup - (a.viol.some(v => v.src === '기자') ? x.okOpp : 0) + repAtt(a); sc[a.rep].eth += repEthic(a); } });
-  by('cit').forEach(c => articles.forEach(a => { const r = correct(a, (judg[c.id] || {})[a.id]); if (r !== null) { sc[c.id].judged++; if (r) sc[c.id].corr++; } }));
-  by('cit').forEach(c => { const s = sc[c.id]; s.eth = s.corr; s.acc = s.judged ? s.corr / s.judged : 0; });
-  const tops = (r, k) => { const ps = by(r); if (!ps.length) return []; const mx = Math.max(...ps.map(p => sc[p.id][k])); if (mx <= 0) return []; return ps.filter(p => sc[p.id][k] === mx).map(p => p.id); };
-  const sharp = by('cit').filter(c => sc[c.id].judged >= 3 && sc[c.id].corr === sc[c.id].judged).map(c => c.id);
+    a.cites.forEach(id => { if (!sc[id] || !lab[id]) return; sc[id].res.att += x.sup - (culprits.has(lab[id].label) ? x.okOpp : 0); });
+    if (sc[a.rep]) { const r = sc[a.rep].rep; r.att += x.sup - (a.viol.some(v => v.src === '기자') ? x.okOpp : 0) + repAtt(a); r.eth += repEthic(a); } });
+  by('cit').forEach(c => articles.forEach(a => { const r = correct(a, (judg[c.id] || {})[a.id]); if (r !== null) { sc[c.id].cit.judged++; if (r) sc[c.id].cit.corr++; } }));
+  by('cit').forEach(c => { const s = sc[c.id].cit; s.eth = s.corr; s.acc = s.judged ? s.corr / s.judged : 0; });
+  const tops = (r, k, k2) => { const ps = by(r); if (!ps.length) return []; const mx = Math.max(...ps.map(p => sc[p.id][r][k])); if (mx <= 0) return []; let w = ps.filter(p => sc[p.id][r][k] === mx);
+    if (w.length > 1 && k2) { const m2 = Math.max(...w.map(p => sc[p.id][r][k2])); w = w.filter(p => sc[p.id][r][k2] === m2); } // 동점이면 다른 점수로 가림
+    return w.map(p => p.id); };
+  let sharp = by('cit').filter(c => sc[c.id].cit.judged >= 3 && sc[c.id].cit.corr === sc[c.id].cit.judged);
+  if (sharp.length > 1) { const m = Math.max(...sharp.map(c => sc[c.id].cit.judged)); sharp = sharp.filter(c => sc[c.id].cit.judged === m); } // 100% 중 가장 많이 맞힌 사람
+  sharp = sharp.map(c => c.id);
   const awards = [
-    { key:'hotRes', t:'화제의 연구원상', d:'주목도가 가장 높은 연구원', col:'#e0643a', ids: tops('res', 'att'), stat: id => '주목도 ' + sc[id].att },
-    { key:'honRes', t:'정직한 연구원상', d:'윤리 점수가 가장 높은 연구원', col:'#4f74d9', ids: tops('res', 'eth'), stat: id => '윤리 점수 ' + sc[id].eth + '점' },
-    { key:'hotRep', t:'화제의 기자상', d:'주목도가 가장 높은 기자', col:'#e0643a', ids: tops('rep', 'att'), stat: id => '주목도 ' + sc[id].att },
-    { key:'trustRep', t:'신뢰받는 기자상', d:'윤리 점수가 가장 높은 기자', col:'#4f74d9', ids: tops('rep', 'eth'), stat: id => '윤리 점수 ' + sc[id].eth + '점' },
-    { key:'sharp', t:'날카로운 시민상', d:'판단한 기사 100% 적중 (3개 이상)', col:'#3f9a6f', ids: sharp, stat: id => sc[id].corr + '개 모두 적중' }
+    { key:'hotRes', t:'화제의 연구원상', d:'주목도가 가장 높은 연구원', col:'#e0643a', ids: tops('res', 'att', 'eth'), stat: id => '주목도 ' + sc[id].res.att },
+    { key:'honRes', t:'정직한 연구원상', d:'윤리 점수가 가장 높은 연구원', col:'#4f74d9', ids: tops('res', 'eth', 'att'), stat: id => '윤리 점수 ' + sc[id].res.eth + '점 · 주목도 ' + sc[id].res.att },
+    { key:'hotRep', t:'화제의 기자상', d:'주목도가 가장 높은 기자', col:'#e0643a', ids: tops('rep', 'att', 'eth'), stat: id => '주목도 ' + sc[id].rep.att },
+    { key:'trustRep', t:'신뢰받는 기자상', d:'윤리 점수가 가장 높은 기자', col:'#4f74d9', ids: tops('rep', 'eth', 'att'), stat: id => '윤리 점수 ' + sc[id].rep.eth + '점 · 주목도 ' + sc[id].rep.att },
+    { key:'sharp', t:'날카로운 시민상', d:'판단한 기사 100% 적중 (3개 이상, 가장 많이)', col:'#3f9a6f', ids: sharp, stat: id => sc[id].cit.corr + '개 모두 적중' }
   ].filter(x => x.ids.length).map(x => ({ key:x.key, t:x.t, d:x.d, col:x.col, winners: x.ids.map(id => ({ id, name: players.find(p => p.id === id).name, stat: x.stat(id) })) }));
   return { art, sc, awards };
 }

@@ -51,13 +51,13 @@ function onState(v) {
   if (!prev || prev.phase !== v.phase) {
     L.warned = false; L.sel = null; L.rw = null; L.cv = 0; L.draft = { v: null, r: [] }; L.judgLocal = {};
     if (prev) {
-      const turn = { roles: ['직업 선택', '연구원·기자·시민 중 하나를 골라요. 먼저 고른 사람이 우선이에요.'], research: me.role === 'res' && ['연구 시작', '배정된 주제로 5단계 연구를 진행하세요.'], write: me.role === 'rep' && ['기사 작성 시작', '연구 결과가 도착했어요. 취재할 주제를 골라 보세요.'], judge: me.role === 'cit' && ['기사 판단 시작', `기사 ${(v.articles || []).length}개가 송고됐어요. 읽고 지지하거나 반대해 보세요.`], result: ['결과 발표', '선생님 화면을 함께 보세요!'] }[v.phase];
+      const turn = { roles: ['직업 선택', '연구원·기자·시민 중 하나를 골라요. 먼저 고른 사람이 우선이에요.'], research: hasRole(me, 'res') && ['연구 시작', '배정된 주제로 5단계 연구를 진행하세요.'], write: hasRole(me, 'rep') && ['기사 작성 시작', '연구 결과가 도착했어요. 취재할 주제를 골라 보세요.'], judge: hasRole(me, 'cit') && ['기사 판단 시작', `기사 ${(v.articles || []).length}개가 송고됐어요. 읽고 지지하거나 반대해 보세요.`], result: ['결과 발표', '선생님 화면을 함께 보세요!'] }[v.phase];
       if (turn) { L.alert = turn; buzz([200, 100, 200]); alertSound(); }
     }
     window.scrollTo(0, 0);
   }
   if (v.phase === 'write' && v.myArticles && v.myArticles.length !== L.lastArtN) { if (v.myArticles.length > L.lastArtN) L.rw = null; L.lastArtN = v.myArticles.length; }
-  if (v.phase === 'judge' && prev && prev.phase === 'judge' && me.role === 'cit' && (v.articles || []).length > (prev.articles || []).length) { buzz(150); toast('새 기사가 도착했어요'); }
+  if (v.phase === 'judge' && prev && prev.phase === 'judge' && hasRole(me, 'cit') && (v.articles || []).length > (prev.articles || []).length) { buzz(150); toast('새 기사가 도착했어요'); }
   // 결과 발표 연출 따라가기
   const r = v.reveal, pr = prev && prev.reveal;
   if (r && (!pr || pr.i !== r.i || pr.st !== r.st)) {
@@ -74,7 +74,7 @@ function timerHTML() { if (!L.localEnd) return '<span id="tm"></span>'; const le
 setInterval(() => {
   const t = document.getElementById('tm'); if (t) t.outerHTML = timerHTML();
   const v = L.st; if (!v || !L.localEnd || L.warned) return;
-  const myTurn = { research: 'res', write: 'rep', judge: 'cit' }[v.phase] === v.me.role;
+  const myTurn = !!{ research: 'res', write: 'rep', judge: 'cit' }[v.phase] && hasRole(v.me, { research: 'res', write: 'rep', judge: 'cit' }[v.phase]);
   if (myTurn && L.localEnd - Date.now() <= 30e3) { L.warned = true; buzz([300, 150, 300]); alertSound(); toast('30초 남았어요!'); }
 }, 1000);
 const card = (role, sub, title, body) => `<div class="card col" style="padding:0">${hd(role, sub, title)}<div class="col" style="padding:14px 16px 16px">${body}</div></div>`;
@@ -103,10 +103,11 @@ function vJoin() {
 function wait(role, title, body) { const me = L.st.me; return card(role || 'rep', role ? ROLE[role] : '대기', title || (me.name + (me.label ? ' · ' + me.label : '')), body); }
 function vMain() {
   const v = L.st, me = v.me, ph = v.phase;
-  if (ph === 'lobby') return wait(null, me.name, `<h2 style="font-size:22px">곧 시작해요</h2><p class="small mute" style="margin:0">선생님이 게임을 시작하면 직업을 고를 수 있어요. 그동안 과학 윤리 7가지를 살펴보세요.</p>${ethList()}`);
+  if (ph === 'lobby') return wait(null, me.name, `<h2 style="font-size:22px">곧 시작해요</h2><p class="small mute" style="margin:0">${v.mode === 'solo' ? '이번 게임은 <b>개인 모드</b>예요. 한 사람이 연구원 → 기자 → 시민을 차례로 모두 맡아요.' : '선생님이 게임을 시작하면 직업을 고를 수 있어요.'} 그동안 과학 윤리 7가지를 살펴보세요.</p>${ethList()}`);
   if (ph === 'roles') return vRoles();
   if (!me.role) return wait(null, me.name, '<p class="mute" style="margin:0">곧 역할이 정해져요.</p>');
   if (ph === 'result') return vResult();
+  if (me.role === 'all') return ph === 'research' ? vRes() : ph === 'write' ? vRep() : vCit();
   if (me.role === 'res') return vRes();
   if (me.role === 'rep') return vRep();
   return vCit();
@@ -146,7 +147,7 @@ function vRes() {
 
 // --- 기자 ---
 function vRep() {
-  const v = L.st, me = v.me, ph = v.phase, mine = v.myArticles || [], mx = Math.min(3, v.K);
+  const v = L.st, me = v.me, ph = v.phase, mine = v.myArticles || [], mx = v.artMax || Math.min(3, v.K);
   const head = (b) => card('rep', '기자 · 내 기사 ' + mine.length + ' / ' + mx, me.name + ' 기자', b);
   if (ph === 'research') return head(`<h2 style="font-size:22px">기다리는 중</h2><p class="small mute" style="margin:0">연구원들이 연구를 하고 있어요. 차례가 오면 진동과 소리로 알려 줄게요.</p>${ethList()}`);
   if (ph === 'judge') return head(`<h2 style="font-size:22px">시민들이 기사를 판단하는 중</h2><p class="small mute" style="margin:0">내 기사가 지지를 받으면 주목도 +1, 내 보도 선택에 위반이 있는 기사가 올바른 이유로 반대를 받으면 −1이에요.</p>${mine.map(a => `<div class="paper"><div class="serif" style="font-size:15px">${esc(a.title)}</div></div>`).join('')}`);
@@ -155,7 +156,7 @@ function vRep() {
   const w = L.rw;
   if (!w) {
     return head(`${flow(RF, 0)}<h2 style="font-size:20px">어떤 연구를 취재할까요?</h2>
-      ${mine.length >= mx ? `<div class="note">${mine.length >= 3 ? '기사 3개를 모두 썼어요.' : '모든 주제를 취재했어요.'}</div>` : ''}
+      ${mine.length >= mx ? `<div class="note">${v.mode === 'solo' ? '기사를 송고했어요. 시민 판단 단계를 기다려 주세요.' : mine.length >= 3 ? '기사 3개를 모두 썼어요.' : '모든 주제를 취재했어요.'}</div>` : v.mode === 'solo' ? '<div class="note">개인 모드에서는 기사를 1개 써요. 내 연구를 인용해도 돼요.</div>' : ''}
       ${v.topics.map((t, i) => { const done = mine.some(a => a.topic === t) ; const off = done || mine.length >= mx; return `<button class="opt" ${off ? 'disabled style="background:var(--soft);border-color:transparent;cursor:not-allowed"' : `onclick="U.rTopic(${t})"`}><span class="row" style="justify-content:space-between"><span class="tiny mute">주제 ${i + 1} · 연구 ${topicRes(t).length}개 · 기사 ${v.topicCount[i]}개</span>${done ? '<b class="small" style="color:var(--green)">취재 완료</b>' : ''}</span><b style="${off ? 'color:var(--mute)' : ''}">${esc(TOPICS[t].n)}</b><div class="small mute" style="margin-top:2px">${esc(TOPICS[t].ab)}</div></button>`; }).join('')}
       <div style="border-top:3px double var(--line);padding-top:10px" class="col"><div class="lab">내가 쓴 기사</div>${mine.map(a => `<div class="paper"><div class="kick">주제 ${v.topics.indexOf(a.topic) + 1} · 송고 완료</div><div class="serif" style="font-size:15px">${esc(a.title)}</div></div>`).join('') || '<div class="small mute">아직 없어요</div>'}</div>`);
   }
@@ -198,6 +199,7 @@ function vCit() {
     <div class="row" style="flex-wrap:nowrap"><button class="opt ${d.v === 'sup' ? 'on' : ''}" style="text-align:center;flex:1" onclick="U.cv2('sup')">지지한다</button><button class="opt ${d.v === 'opp' ? 'onR' : ''}" style="text-align:center;flex:1" onclick="U.cv2('opp')">반대한다</button></div>
     ${d.v === 'opp' ? `<div class="lab">지키지 않은 윤리 <span class="mute" style="font-weight:400">(여러 개 선택 가능)</span></div><div class="ethics">${E7.map(e => `<button class="eb ${d.r.includes(e) ? 'on' : ''}" onclick="U.cr('${e}')" aria-pressed="${d.r.includes(e)}">${e}</button>`).join('')}</div>` : ''}
     <div class="row" style="flex-wrap:nowrap"><button class="btn line" style="flex:1" onclick="U.cSkip()">넘기기</button><button class="btn green" style="flex:2" ${!d.v || (d.v === 'opp' && !d.r.length) ? 'disabled' : ''} onclick="U.cSubmit()">판단 제출</button></div>`}
+    ${v.mode === 'solo' ? '<div class="tiny mute">내 연구나 내 기사가 들어간 기사는 목록에서 빠져 있어요.</div>' : ''}
     <details class="note"><summary style="cursor:pointer;font-weight:700;color:var(--ink)">과학 윤리 7가지 다시 보기</summary>${ethList()}</details>`);
 }
 
@@ -205,12 +207,18 @@ function vCit() {
 function vResult() {
   const v = L.st, me = v.me, r = v.reveal;
   if (!r || r.st !== 'done') return card(me.role, '결과 발표', me.name, `<h2 style="font-size:22px">선생님 화면을 함께 보세요!</h2><p class="small mute" style="margin:0">상을 하나씩 공개하고 있어요.</p>`);
-  const s = v.my || {}, mineAw = (v.awards || []).filter(a => a.winners.some(w => w.id === me.id));
+  const s = v.my || { res: {}, rep: {}, cit: {} }, mineAw = (v.awards || []).filter(a => a.winners.some(w => w.id === me.id));
+  const big = (l, x, extra = '') => `<div><div class="tiny mute">${l}</div><b class="serif" style="font-size:28px">${x}</b>${extra}</div>`;
+  const sec = r => `<div class="card col" style="padding:12px;border-color:${RHEX[r]}"><div class="lab" style="color:${RCOL[r]}">${ROLE[r]}</div><div class="row" style="gap:22px">${r === 'cit' ? big('윤리 점수', s.cit.eth) + big('적중률', Math.round((s.cit.acc || 0) * 100) + '%', ` <span class="small mute">(${s.cit.corr}/${s.cit.judged})</span>`) + big('순위', v.rank, `<span class="small mute"> / ${v.nCit}</span>`) : big('주목도', s[r].att) + big('윤리 점수', s[r].eth)}</div></div>`;
+  const roles = ['res', 'rep', 'cit'].filter(r => hasRole(me, r));
+  const arts = (list, label) => `<div class="lab">${label}</div>${list.map(x => `<div style="padding:8px 0;border-bottom:1px solid var(--soft)"><div class="serif" style="font-size:14px">${esc(x.title)}</div><div class="small">지지 ${x.sup} · 반대 ${x.opp} (올바른 반대 ${x.ok})</div><div class="tiny mute">위반: ${x.vset.length ? x.vset.join('·') : '없음'}</div></div>`).join('') || '<div class="small mute">없어요</div>'}`;
+  const MA = v.myArts || [];
   return card(me.role, '결과 · ' + ROLE[me.role], me.name, `
     ${mineAw.length ? `<div class="note" style="background:var(--greenT);color:var(--ink);font-weight:700">🏆 ${mineAw.map(a => a.t).join(', ')} 수상!</div>` : ''}
-    <div class="row" style="gap:24px">${me.role === 'cit' ? `<div><div class="tiny mute">윤리 점수</div><b class="serif" style="font-size:30px">${s.eth}</b></div><div><div class="tiny mute">적중률</div><b class="serif" style="font-size:30px">${Math.round((s.acc || 0) * 100)}%</b> <span class="small mute">(${s.corr}/${s.judged})</span></div><div><div class="tiny mute">순위</div><b class="serif" style="font-size:30px">${v.rank}</b><span class="small mute"> / ${v.nRole}</span></div>` : `<div><div class="tiny mute">주목도</div><b class="serif" style="font-size:30px">${s.att}</b></div><div><div class="tiny mute">윤리 점수</div><b class="serif" style="font-size:30px">${s.eth}</b></div>`}</div>
-    ${me.role === 'cit' ? `<div class="lab">내 판단 돌아보기</div>${(v.myJudg || []).map(x => `<div style="padding:8px 0;border-bottom:1px solid var(--soft)"><div class="serif" style="font-size:14px">${esc(x.title)}</div><div class="small">${x.j ? (x.j.skip ? '<span class="mute">넘김</span>' : (x.j.v === 'sup' ? '지지' : '반대 · ' + esc(x.j.r.join(', ')))) : '<span class="mute">판단 안 함</span>'} ${x.ok === true ? '<b style="color:var(--green)">적중</b>' : x.ok === false ? '<b style="color:var(--red)">빗나감</b>' : ''}</div><div class="tiny mute">정답: ${x.vset.length ? '반대 (' + x.vset.join('·') + ')' : '지지 (문제 없음)'}</div></div>`).join('')}`
-    : `<div class="lab">${me.role === 'res' ? '내 연구를 인용한 기사' : '내 기사'}</div>${(v.myArts || []).map(x => `<div style="padding:8px 0;border-bottom:1px solid var(--soft)"><div class="serif" style="font-size:14px">${esc(x.title)}</div><div class="small">지지 ${x.sup} · 반대 ${x.opp} (올바른 반대 ${x.ok})</div><div class="tiny mute">위반: ${x.vset.length ? x.vset.join('·') : '없음'}</div></div>`).join('') || '<div class="small mute">없어요</div>'}`}
+    ${roles.map(sec).join('')}
+    ${hasRole(me, 'rep') ? arts(MA.filter(x => x.mine), '내 기사') : ''}
+    ${hasRole(me, 'res') ? arts(MA.filter(x => !x.mine), '내 연구를 인용한 기사') : ''}
+    ${hasRole(me, 'cit') ? `<div class="lab">내 판단 돌아보기</div>${(v.myJudg || []).map(x => `<div style="padding:8px 0;border-bottom:1px solid var(--soft)"><div class="serif" style="font-size:14px">${esc(x.title)}</div><div class="small">${x.j ? (x.j.skip ? '<span class="mute">넘김</span>' : (x.j.v === 'sup' ? '지지' : '반대 · ' + esc(x.j.r.join(', ')))) : '<span class="mute">판단 안 함</span>'} ${x.ok === true ? '<b style="color:var(--green)">적중</b>' : x.ok === false ? '<b style="color:var(--red)">빗나감</b>' : ''}</div><div class="tiny mute">정답: ${x.vset.length ? '반대 (' + x.vset.join('·') + ')' : '지지 (문제 없음)'}</div></div>`).join('')}` : ''}
     <div class="lab">오늘의 상</div>${(v.awards || []).map(a => `<div class="kv"><b>${a.t}</b><span>${a.winners.map(w => esc(w.name)).join(', ')}</span></div>`).join('') || '<div class="small mute">받은 상이 없어요</div>'}`);
 }
 function renderStage() {

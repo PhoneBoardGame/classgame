@@ -19,7 +19,7 @@ const SAVE = 'classgame-ethics-host';
 const DUR = { research: 6, write: 8, judge: 7 }; // 분
 const CODE_CH = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const newCode = () => [...Array(4)].map(() => CODE_CH[Math.floor(rnd() * CODE_CH.length)]).join('');
-const fresh = () => ({ code: newCode(), phase: 'lobby', N: 27, K: 3, topics: shuffle([...Array(15).keys()]).slice(0, 3), players: [], articles: [], judg: {}, timerEnd: null, reveal: { i: -1, st: 'idle' }, R: null, resIdx: 0, nextId: 1, saved: Date.now() });
+const fresh = () => ({ code: newCode(), phase: 'lobby', N: 27, K: 3, topics: shuffle([...Array(15).keys()]).slice(0, 3), mode: 'role', players: [], articles: [], judg: {}, timerEnd: null, reveal: { i: -1, st: 'idle' }, R: null, resIdx: 0, nextId: 1, saved: Date.now() });
 let S = fresh();
 let peer = null, ready = false, peerErr = '';
 const conns = new Map(); // uid -> conn
@@ -45,7 +45,9 @@ function startPeer() {
 }
 const byUid = uid => S.players.find(p => p.uid === uid);
 const byId = id => S.players.find(p => p.id === id);
-const by = r => S.players.filter(p => p.role === r);
+const by = r => S.players.filter(p => hasRole(p, r));
+const solo = () => S.mode === 'solo';
+const artMax = () => solo() ? 1 : Math.min(3, S.K);
 const topicRes = t => by('res').filter(p => p.topic === t).sort((a, b) => a.label.localeCompare(b.label));
 const effN = () => Math.max(S.N, S.players.length);
 const Q = () => quotas(effN(), S.K);
@@ -57,7 +59,7 @@ function onMsg(conn, d) {
     let p = byUid(d.uid);
     if (!p) {
       p = { id: S.nextId++, uid: String(d.uid).slice(0, 40), name, ai: false, role: null, choices: [], hon: 0.6, skill: 0.6 };
-      if (PH[S.phase] >= 2) p.role = 'cit';
+      if (PH[S.phase] >= 2 || (solo() && S.phase !== 'lobby')) p.role = solo() ? 'all' : 'cit';
       S.players.push(p);
       if (S.phase === 'judge') { S.judg[p.id] = {}; }
     } else p.name = name;
@@ -69,12 +71,12 @@ function onMsg(conn, d) {
     const r = d.role; if (!ROLE[r]) return;
     if (p.role !== r && by(r).length >= Q()[r]) { send(p); return; }
     p.role = r; change();
-  } else if (d.t === 'res' && S.phase === 'research' && p.role === 'res') {
+  } else if (d.t === 'res' && S.phase === 'research' && hasRole(p, 'res')) {
     if (d.stage === p.choices.length && p.choices.length < 5 && [0, 1, 2].includes(d.lv)) { p.choices.push(d.lv); change(); }
-  } else if (d.t === 'article' && S.phase === 'write' && p.role === 'rep') {
+  } else if (d.t === 'article' && S.phase === 'write' && hasRole(p, 'rep')) {
     writeArticle(p, d.topic, d.cites, d.ch, d.hl);
-  } else if (d.t === 'judge' && S.phase === 'judge' && p.role === 'cit') {
-    const a = S.articles.find(x => x.id === d.aid); if (!a) return;
+  } else if (d.t === 'judge' && S.phase === 'judge' && hasRole(p, 'cit')) {
+    const a = S.articles.find(x => x.id === d.aid); if (!a || ownArticle(a, p.id)) return;
     const J = S.judg[p.id] = S.judg[p.id] || {};
     if (d.j == null) delete J[a.id];
     else if (d.j.skip) J[a.id] = { skip: true };
@@ -84,8 +86,8 @@ function onMsg(conn, d) {
 }
 function writeArticle(p, topic, cites, ch, hl) {
   const mine = S.articles.filter(a => a.rep === p.id);
-  if (mine.length >= Math.min(3, S.K) || mine.some(a => a.topic === topic) || !S.topics.includes(topic)) return false;
-  const cs = (cites || []).map(byId).filter(x => x && x.role === 'res' && x.topic === topic);
+  if (mine.length >= artMax() || mine.some(a => a.topic === topic) || !S.topics.includes(topic)) return false;
+  const cs = (cites || []).map(byId).filter(x => x && hasRole(x, 'res') && x.topic === topic);
   if (!cs.length || !Array.isArray(ch) || ch.length !== 4 || ch.some(c => c !== 0 && c !== 1) || ![0, 1, 2].includes(hl)) return false;
   const a = buildArticle(topic, cs, ch, hl);
   a.id = S.articles.length; a.rep = p.id; a.repName = p.name;
@@ -93,20 +95,20 @@ function writeArticle(p, topic, cites, ch, hl) {
 }
 function viewFor(p) {
   const q = Q(), ph = S.phase;
-  const v = { t: 'state', phase: ph, code: S.code, K: S.K, topics: S.topics, quota: q, counts: { res: by('res').length, rep: by('rep').length, cit: by('cit').length },
+  const v = { t: 'state', phase: ph, code: S.code, K: S.K, mode: S.mode, artMax: artMax(), topics: S.topics, quota: q, counts: { res: by('res').length, rep: by('rep').length, cit: by('cit').length },
     timerLeft: S.timerEnd ? S.timerEnd - Date.now() : null,
     me: { id: p.id, name: p.name, role: p.role, topic: p.topic, label: p.label, choices: p.choices, order: p.order } };
   if (PH[ph] >= 3) v.researchers = by('res').map(r => ({ id: r.id, label: r.label, topic: r.topic, choices: r.choices }));
   const strip = a => ({ id: a.id, topic: a.topic, rep: a.rep, repName: a.repName, cites: a.cites, citeLabels: a.citeLabels, title: a.title, paras: a.paras, ch: a.ch, hl: a.hl });
   if (ph === 'write' || ph === 'judge') { v.myArticles = S.articles.filter(a => a.rep === p.id).map(strip); v.topicCount = S.topics.map(t => S.articles.filter(a => a.topic === t).length); v.citingMe = S.articles.filter(a => a.cites.includes(p.id)).map(a => a.title); }
-  if (ph === 'judge' && p.role === 'cit') { v.articles = S.articles.map(strip); v.judg = S.judg[p.id] || {}; }
+  if (ph === 'judge' && hasRole(p, 'cit')) { v.articles = S.articles.filter(a => !ownArticle(a, p.id)).map(strip); v.judg = S.judg[p.id] || {}; }
   if (ph === 'result' && S.R) {
     const R = S.R, rv = S.reveal;
     v.reveal = { i: rv.i, st: rv.st, n: R.awards.length, aw: rv.i >= 0 ? R.awards[rv.i] : null };
-    if (rv.st === 'done') { v.awards = R.awards; v.my = R.sc[p.id]; v.nRole = by(p.role).length;
-      if (p.role === 'cit') v.rank = by('cit').slice().sort((a, b) => R.sc[b.id].acc - R.sc[a.id].acc).findIndex(c => c.id === p.id) + 1;
-      v.myArts = R.art.filter(x => x.a.rep === p.id || x.a.cites.includes(p.id)).map(x => ({ title: x.a.title, sup: x.sup, opp: x.opp, ok: x.okOpp, vset: x.a.vset }));
-      if (p.role === 'cit') v.myJudg = S.articles.map(a => ({ title: a.title, j: (S.judg[p.id] || {})[a.id] || null, vset: a.vset, ok: correct(a, (S.judg[p.id] || {})[a.id]) })); }
+    if (rv.st === 'done') { v.awards = R.awards; v.my = R.sc[p.id]; v.nCit = by('cit').length;
+      if (hasRole(p, 'cit')) v.rank = by('cit').slice().sort((a, b) => R.sc[b.id].cit.acc - R.sc[a.id].cit.acc).findIndex(c => c.id === p.id) + 1;
+      v.myArts = R.art.filter(x => x.a.rep === p.id || x.a.cites.includes(p.id)).map(x => ({ mine: x.a.rep === p.id, title: x.a.title, sup: x.sup, opp: x.opp, ok: x.okOpp, vset: x.a.vset }));
+      if (hasRole(p, 'cit')) v.myJudg = S.articles.filter(a => !ownArticle(a, p.id)).map(a => ({ title: a.title, j: (S.judg[p.id] || {})[a.id] || null, vset: a.vset, ok: correct(a, (S.judg[p.id] || {})[a.id]) })); }
   }
   return v;
 }
@@ -119,6 +121,7 @@ function save() { try { S.saved = Date.now(); localStorage.setItem(SAVE, JSON.st
 function aiName(i) { const used = new Set(S.players.map(p => p.name)); const n = NAMES.find(x => !used.has('AI ' + x)) || ('학생' + i); return 'AI ' + n; }
 function fillAI() {
   const q = Q();
+  if (solo()) { while (S.players.length < S.N) S.players.push({ id: S.nextId++, uid: 'ai' + S.nextId, name: aiName(S.nextId), ai: true, role: S.phase === 'lobby' ? null : 'all', choices: [], hon: 0.25 + rnd() * 0.7, skill: 0.3 + rnd() * 0.55 }); change(); return; }
   S.players.filter(p => !p.role).forEach(p => { const r = ['res', 'rep', 'cit'].map(r => [r, q[r] - by(r).length]).sort((a, b) => b[1] - a[1])[0]; p.role = r[1] > 0 ? r[0] : 'cit'; });
   ['res', 'rep', 'cit'].forEach(r => { while (by(r).length < q[r]) S.players.push({ id: S.nextId++, uid: 'ai' + S.nextId, name: aiName(S.nextId), ai: true, role: r, choices: [], hon: 0.25 + rnd() * 0.7, skill: 0.3 + rnd() * 0.55 }); });
   change();
@@ -126,17 +129,17 @@ function fillAI() {
 function setTimer(min) { S.timerEnd = min ? Date.now() + min * 60e3 : null; }
 function go(next) {
   const ph = S.phase;
-  if (ph === 'lobby') { S.phase = 'roles'; setTimer(null); }
+  if (ph === 'lobby') { S.phase = 'roles'; setTimer(null); if (solo()) { S.players.forEach(p => p.role = 'all'); go(); return; } }
   else if (ph === 'roles') {
     const q = Q();
     S.players.filter(p => !p.role).forEach(p => { const r = ['res', 'rep', 'cit'].map(r => [r, q[r] - by(r).length]).sort((a, b) => b[1] - a[1])[0]; p.role = r[1] > 0 ? r[0] : 'cit'; });
     const rs = shuffle(by('res'));
     rs.forEach((p, i) => { p.topic = S.topics[i % S.K]; p.choices = []; p.order = [0, 1, 2, 3, 4].map(() => shuffle([0, 1, 2])); });
-    S.topics.forEach(t => by('res').filter(p => p.topic === t).forEach((p, i) => p.label = '연구원 ' + 'ABCDEFGH'[i]));
+    S.topics.forEach(t => by('res').filter(p => p.topic === t).forEach((p, i) => p.label = '연구원 ' + 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'[i]));
     S.phase = 'research'; setTimer(DUR.research);
   } else if (ph === 'research') {
     by('res').forEach(p => { while (p.choices.length < 5) p.choices.push(aiChoose(p.ai ? p.hon : 0.7)); });
-    by('rep').forEach(p => { p.plan = p.ai ? Math.min(S.K, 1 + Math.floor(rnd() * 3)) : 0; });
+    by('rep').forEach(p => { p.plan = p.ai ? (solo() ? 1 : Math.min(S.K, 1 + Math.floor(rnd() * 3))) : 0; });
     S.articles = []; S.phase = 'write'; setTimer(DUR.write);
   } else if (ph === 'write') {
     S.judg = {}; by('cit').forEach(c => S.judg[c.id] = {});
@@ -161,7 +164,7 @@ setInterval(() => {
     const cites = w.slice(0, rnd() < 0.4 && rs.length > 1 ? 2 : 1).map(o => o.x.id);
     if (writeArticle(r, t, cites, RQ.map(() => rnd() < r.hon ? 0 : 1), rnd() < r.hon ? (rnd() < 0.5 ? 0 : 1) : 2)) ch = true;
   });
-  if (ph === 'judge') by('cit').forEach(c => { if (!c.ai || rnd() > 0.3) return; const J = S.judg[c.id] = S.judg[c.id] || {}; const a = S.articles.find(x => !J[x.id]); if (a) { J[a.id] = aiJudge(c.skill, a); ch = true; } });
+  if (ph === 'judge') by('cit').forEach(c => { if (!c.ai || rnd() > 0.3) return; const J = S.judg[c.id] = S.judg[c.id] || {}; const a = S.articles.find(x => !J[x.id] && !ownArticle(x, c.id)); if (a) { J[a.id] = aiJudge(c.skill, a); ch = true; } });
   if (ch) change();
   const t = document.getElementById('tm'); if (t) t.outerHTML = timerHTML();
 }, 1000);
@@ -200,7 +203,7 @@ const studentURL = () => new URL('student.html?room=' + S.code, location.href).h
 function render() {
   const app = document.getElementById('app');
   if (!peer) { app.innerHTML = vStart(); return; }
-  const nextLabel = { lobby: '역할 선택 시작 →', roles: '연구 시작 →', research: '기사 작성으로 →', write: '시민 판단 시작 →', judge: '결과 발표 →' }[S.phase];
+  const nextLabel = { lobby: solo() ? '연구 시작 →' : '역할 선택 시작 →', roles: '연구 시작 →', research: '기사 작성으로 →', write: '시민 판단 시작 →', judge: '결과 발표 →' }[S.phase];
   let h = `<header class="top"><div class="row" style="gap:14px"><h1>진실의 헤드라인</h1><span class="sub">교사 화면 · 방 코드 <b>${S.code}</b> · 접속 ${S.players.filter(p => !p.ai && p.online).length}명${peerErr ? ' · <span style="color:var(--red)">' + esc(peerErr) + '</span>' : ready ? '' : ' · 연결 중…'}</span></div>
     <div class="row">${timerHTML()}${nextLabel ? `<button class="btn blue" onclick="T.go()" ${S.phase === 'lobby' && S.topics.length !== S.K ? 'disabled' : ''}>${nextLabel}</button>` : ''}</div></header><main class="wrap">${stepsBar()}<div style="height:16px"></div>`;
   h += ({ lobby: vLobby, roles: vRoles, research: vResearch, write: vWrite, judge: vJudge, result: vResult })[S.phase]();
@@ -224,7 +227,9 @@ function vLobby() {
       <div class="row" style="gap:6px">${S.players.map(p => `<span class="chip">${nm(p)}</span>`).join('') || '<span class="small mute">아직 아무도 없어요</span>'}</div></div>
     <div class="card col"><div class="lab">반 인원</div><div class="seg">${[24, 25, 26, 27, 28].map(n => `<button class="${S.N === n ? 'on' : ''}" onclick="T.set('N',${n})">${n}명</button>`).join('')}</div>
       <div class="lab">주제 개수</div><div class="seg">${[2, 3, 4].map(k => `<button class="${S.K === k ? 'on' : ''}" onclick="T.set('K',${k})">${k}개</button>`).join('')}</div>
-      <div class="small">연구원 <b>${q.res}</b> · 기자 <b>${q.rep}</b> · 시민 <b>${q.cit}</b></div></div>
+      <div class="lab">게임 방식</div><div class="seg"><button class="${solo() ? '' : 'on'}" onclick="T.set('mode','role')">역할 모드</button><button class="${solo() ? 'on' : ''}" onclick="T.set('mode','solo')">개인 모드</button></div>
+      ${solo() ? `<div class="small">모든 학생이 <b>연구원 → 기자 → 시민</b>을 차례로 맡아요. 기사는 1인 1개, 내 연구나 내 기사가 들어간 기사는 판단에서 빠져요.${S.K < 4 ? ' <span class="mute">(주제 4개를 추천해요 — 주제당 연구원이 너무 많아지지 않게)</span>' : ''}</div>` : `<div class="small">연구원 <b>${q.res}</b> · 기자 <b>${q.rep}</b> · 시민 <b>${q.cit}</b></div>`}
+      ${solo() && S.players.length < S.N ? `<button class="btn line" style="min-height:40px" onclick="T.fill()">빈자리 AI로 채우기</button>` : ''}</div>
   </div></div>
   <div class="card col" style="margin-top:14px"><div class="row" style="justify-content:space-between"><b>주제 고르기 <span class="mute small">(${S.topics.length} / ${S.K})</span></b><button class="btn line" style="min-height:40px" onclick="T.reroll()">무작위로 뽑기</button></div>
     <div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:8px">${TOPICS.map((t, i) => `<button class="tchip ${S.topics.includes(i) ? 'on' : ''}" onclick="T.topic(${i})">${i + 1}. ${esc(t.n)}<br><span class="tiny mute" style="font-weight:400">${tEth(t).join('·')}</span></button>`).join('')}</div></div>`;
@@ -240,12 +245,12 @@ function vRoles() {
 function vResearch() {
   return `<div class="grid g3">${S.topics.map((t, i) => `<div class="card"><div class="lab" style="color:var(--blue)">주제 ${i + 1}</div><div class="serif" style="font-size:18px;border-bottom:1px solid var(--line);padding-bottom:8px;margin-bottom:6px">${esc(TOPICS[t].n)}</div>
     ${topicRes(t).map(p => `<div class="row" style="padding:6px 0;border-bottom:1px solid var(--soft);flex-wrap:nowrap"><div style="width:110px"><div class="tiny mute">${p.label}</div><b class="small">${nm(p)}</b></div><div class="bar" style="flex:1"><i style="width:${p.choices.length / 5 * 100}%;background:var(--blue)"></i></div><span class="small mute">${p.choices.length}/5</span></div>`).join('')}</div>`).join('')}</div>
-    <div class="grid g2" style="margin-top:14px"><div class="card small"><b>기자 ${by('rep').length}명</b> <span class="mute">· 연구가 끝나면 기사 작성을 시작해요</span></div><div class="card small"><b>시민 ${by('cit').length}명</b> <span class="mute">· 윤리 개념 카드 학습 중</span></div></div>
+    ${solo() ? '<p class="small mute">개인 모드 · 연구가 끝나면 모두 기자가 되어 기사를 하나씩 써요.</p>' : ''}<div class="grid g2" style="margin-top:14px;${solo() ? 'display:none' : ''}"><div class="card small"><b>기자 ${by('rep').length}명</b> <span class="mute">· 연구가 끝나면 기사 작성을 시작해요</span></div><div class="card small"><b>시민 ${by('cit').length}명</b> <span class="mute">· 윤리 개념 카드 학습 중</span></div></div>
     <p class="small mute">다음 단계로 넘기면 연구를 끝내지 못한 연구원의 남은 단계는 자동으로 채워져요.</p>`;
 }
 const artHead = a => `<div><div class="tiny mute">주제 ${S.topics.indexOf(a.topic) + 1} · ${esc(a.repName)} 기자 · 인용: ${esc(a.citeLabels.join('·'))}</div><div class="serif" style="font-size:16px">${esc(a.title)}</div></div>`;
 function vWrite() {
-  const mx = Math.min(3, S.K);
+  const mx = artMax();
   return `<div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(300px,1fr))"><div class="card"><div class="lab" style="margin-bottom:6px">기자 진행 상황 · 1인 최대 ${mx}개</div>${by('rep').map(r => { const n = S.articles.filter(a => a.rep === r.id).length; return `<div class="kv"><b>${nm(r)}</b><span>${[...Array(mx)].map((_, k) => `<span style="display:inline-block;width:18px;height:18px;border-radius:4px;margin-left:3px;background:${k < n ? 'var(--btn)' : 'var(--soft)'}"></span>`).join('')}</span></div>`; }).join('')}</div>
     <div class="card"><div class="row" style="justify-content:space-between;border-bottom:3px double var(--line);padding-bottom:6px"><span class="serif" style="font-size:19px">송고된 기사</span><b>${S.articles.length}개</b></div>${S.articles.map(a => `<div style="padding:10px 0;border-bottom:1px solid var(--soft)">${artHead(a)}</div>`).join('') || '<p class="mute">아직 없어요</p>'}</div></div>`;
 }
@@ -253,11 +258,11 @@ function vJudge() {
   const cits = by('cit');
   return `<div class="grid" style="grid-template-columns:minmax(0,2fr) minmax(240px,1fr)"><div class="card"><div class="row" style="justify-content:space-between;border-bottom:3px double var(--line);padding-bottom:6px"><span class="serif" style="font-size:19px">기사별 판단 현황</span><span class="tiny mute">지지·반대 비율은 결과 발표 때 공개</span></div>
     ${S.articles.map(a => { let j = 0, s = 0; cits.forEach(c => { const x = (S.judg[c.id] || {})[a.id]; if (x) x.skip ? s++ : j++; }); return `<div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(80px,160px) auto;gap:12px;align-items:center;padding:10px 0;border-bottom:1px solid var(--soft)">${artHead(a)}<div class="bar"><i style="width:${j / Math.max(1, cits.length) * 100}%;background:var(--green)"></i><i style="width:${s / Math.max(1, cits.length) * 100}%;background:#b9b3a5"></i></div><span class="small">판단 ${j} · 넘김 ${s}</span></div>`; }).join('')}</div>
-    <div class="card"><div class="lab" style="margin-bottom:6px">시민 ${cits.length}명 · 읽은 기사</div>${cits.map(c => `<div class="kv"><span>${nm(c)}</span><span class="mute">${Object.keys(S.judg[c.id] || {}).length}/${S.articles.length}</span></div>`).join('')}</div></div>`;
+    <div class="card"><div class="lab" style="margin-bottom:6px">시민 ${cits.length}명 · 읽은 기사</div>${cits.map(c => `<div class="kv"><span>${nm(c)}</span><span class="mute">${Object.keys(S.judg[c.id] || {}).length}/${S.articles.filter(a => !ownArticle(a, c.id)).length}</span></div>`).join('')}</div></div>`;
 }
 function vResult() {
   const R = S.R, sc = R.sc;
-  const cits = by('cit').slice().sort((a, b) => sc[b.id].acc - sc[a.id].acc || sc[b.id].judged - sc[a.id].judged);
+  const cits = by('cit').slice().sort((a, b) => sc[b.id].cit.acc - sc[a.id].cit.acc || sc[b.id].cit.judged - sc[a.id].cit.judged);
   const x = R.art[S.resIdx];
   let exp = '<p class="mute">기사가 없어요.</p>';
   if (x) { const a = x.a; exp = `<div class="row" style="justify-content:space-between"><span class="serif" style="font-size:19px">기사 해설 · ${S.resIdx + 1} / ${R.art.length}</span><span class="row"><button class="btn line" style="min-height:40px" onclick="T.ri(-1)" ${S.resIdx === 0 ? 'disabled' : ''}>이전</button><button class="btn line" style="min-height:40px" onclick="T.ri(1)" ${S.resIdx >= R.art.length - 1 ? 'disabled' : ''}>다음</button></span></div>
@@ -266,11 +271,11 @@ function vResult() {
     ${E7.filter(e => a.vset.includes(e) || x.rc[e] > 0 || tEth(TOPICS[a.topic]).includes(e)).map(e => { const vs = a.viol.filter(v => v.e === e); const bad = vs.length > 0; return `<tr><td><b>${e}</b></td><td class="mute">${vs.map(v => esc(v.src)).join(', ') || '—'}</td><td>${bad ? vs.map(v => esc(v.s)).join('<br>') : '<span class="mute">문제 없음</span>'}</td><td style="font-weight:700;color:${bad ? 'var(--red)' : 'var(--green)'}">${bad ? '위반' : '지킴'}</td><td class="n">${x.rc[e]}명</td></tr>`; }).join('')}
     </tbody></table></div>
     <div class="grid g2" style="gap:10px"><div class="note" style="background:var(--greenT);color:var(--ink)">정답: <b>${a.vset.length ? '반대' : '지지'}</b>${a.vset.length ? ' · 고른 이유가 모두 위반 항목(' + a.vset.join('·') + ')이면 적중' : ''}</div><div class="note">판단 ${x.judged}명 · 지지 ${x.sup} · 반대 ${x.opp}(적중 ${x.okOpp}) · 넘김 ${x.skip}</div></div>`; }
-  const table = r => `<div class="scroll"><table><thead><tr><th>${ROLE[r]}</th>${r === 'cit' ? '<th class="n">판단</th><th class="n">적중</th><th class="n">적중률</th>' : '<th class="n">주목도</th><th class="n">윤리</th>'}</tr></thead><tbody>${by(r).slice().sort((a, b) => r === 'cit' ? sc[b.id].acc - sc[a.id].acc : sc[b.id].att - sc[a.id].att).map(p => `<tr><td>${esc(p.name)}${p.label ? ' <span class="tiny mute">' + p.label + ' · 주제 ' + (S.topics.indexOf(p.topic) + 1) + '</span>' : ''}</td>${r === 'cit' ? `<td class="n">${sc[p.id].judged}</td><td class="n">${sc[p.id].corr}</td><td class="n">${Math.round(sc[p.id].acc * 100)}%</td>` : `<td class="n">${sc[p.id].att}</td><td class="n">${sc[p.id].eth}</td>`}</tr>`).join('')}</tbody></table></div>`;
+  const table = r => `<div class="scroll"><table><thead><tr><th>${ROLE[r]}</th>${r === 'cit' ? '<th class="n">판단</th><th class="n">적중</th><th class="n">적중률</th>' : '<th class="n">주목도</th><th class="n">윤리</th>'}</tr></thead><tbody>${by(r).slice().sort((a, b) => r === 'cit' ? sc[b.id].cit.acc - sc[a.id].cit.acc : sc[b.id][r].att - sc[a.id][r].att).map(p => `<tr><td>${esc(p.name)}${p.label ? ' <span class="tiny mute">' + p.label + ' · 주제 ' + (S.topics.indexOf(p.topic) + 1) + '</span>' : ''}</td>${r === 'cit' ? `<td class="n">${sc[p.id].cit.judged}</td><td class="n">${sc[p.id].cit.corr}</td><td class="n">${Math.round(sc[p.id].cit.acc * 100)}%</td>` : `<td class="n">${sc[p.id][r].att}</td><td class="n">${sc[p.id][r].eth}</td>`}</tr>`).join('')}</tbody></table></div>`;
   return `<div class="col" style="gap:16px">
   <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px">${R.awards.map(a => `<div class="award" style="border-top-color:${a.col}"><b>${a.t}</b><div class="small" style="margin-top:4px">${a.winners.map(w => esc(w.name)).join(', ')}</div><div class="tiny mute">${esc(a.winners[0].stat)}</div></div>`).join('') || '<div class="card mute">이번 게임에서는 받은 상이 없어요.</div>'}</div>
   <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(320px,1fr))">
-    <div class="card col"><div class="lab">시민 적중률</div>${cits.map((c, i) => `<div class="row" style="flex-wrap:nowrap"><b class="serif" style="width:22px">${i + 1}</b><span style="width:80px" class="small">${esc(c.name)}</span><div class="bar" style="flex:1"><i style="width:${sc[c.id].acc * 100}%;background:var(--green)"></i></div><span class="small" style="width:84px;text-align:right"><b>${Math.round(sc[c.id].acc * 100)}%</b> (${sc[c.id].corr}/${sc[c.id].judged})</span></div>`).join('')}</div>
+    <div class="card col"><div class="lab">시민 적중률</div>${cits.map((c, i) => `<div class="row" style="flex-wrap:nowrap"><b class="serif" style="width:22px">${i + 1}</b><span style="width:80px" class="small">${esc(c.name)}</span><div class="bar" style="flex:1"><i style="width:${sc[c.id].cit.acc * 100}%;background:var(--green)"></i></div><span class="small" style="width:84px;text-align:right"><b>${Math.round(sc[c.id].cit.acc * 100)}%</b> (${sc[c.id].cit.corr}/${sc[c.id].cit.judged})</span></div>`).join('')}</div>
     <div class="card col">${exp}</div></div>
   <details class="card"><summary style="cursor:pointer;font-weight:700">전체 점수표</summary><div class="grid g3" style="margin-top:10px">${table('res')}${table('rep')}${table('cit')}</div></details>
   <div class="row"><button class="btn" onclick="T.replay()">결과 발표 다시 보기</button><button class="btn blue" onclick="T.again()">같은 학생들과 새 게임</button><button class="btn line" onclick="T.end()">방 닫기</button></div></div>`;
