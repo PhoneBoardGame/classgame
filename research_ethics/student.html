@@ -46,7 +46,10 @@ const send = m => { if (conn && conn.open) conn.send(m); else { L.status = '연�
 function onState(v) {
   if (!v || v.t !== 'state') return;
   const prev = L.st; L.st = v;
+  if (prev && prev.phase === v.phase && v.ext > (prev.ext || 0)) { toast('추가 시간 1분!'); buzz(150); }
+  if (prev && prev.me.sub && !v.me.sub) toast('다시 이어서 할 수 있어요!');
   if (v.timerLeft != null) L.localEnd = Date.now() + v.timerLeft; else L.localEnd = null;
+  L.autoEnd = v.autoNextLeft != null ? Date.now() + v.autoNextLeft : null;
   const me = v.me;
   if (!prev || prev.phase !== v.phase) {
     L.warned = false; L.sel = null; L.rw = null; L.cv = 0; L.draft = { v: null, r: [] }; L.judgLocal = {};
@@ -73,6 +76,7 @@ const flow = (labels, cur) => `<div class="flow" style="grid-template-columns:re
 function timerHTML() { if (!L.localEnd) return '<span id="tm"></span>'; const left = Math.max(0, Math.round((L.localEnd - Date.now()) / 1000)); return `<span id="tm" class="serif" style="font-size:20px;${left <= 30 ? 'color:#ffb199' : ''}">${String(Math.floor(left / 60)).padStart(2, '0')}:${String(left % 60).padStart(2, '0')}</span>`; }
 setInterval(() => {
   const t = document.getElementById('tm'); if (t) t.outerHTML = timerHTML();
+  const an = document.getElementById('an'); if (an && L.autoEnd) an.textContent = Math.max(0, Math.ceil((L.autoEnd - Date.now()) / 1000));
   const v = L.st; if (!v || !L.localEnd || L.warned) return;
   const myTurn = !!{ research: 'res', write: 'rep', judge: 'cit' }[v.phase] && hasRole(v.me, { research: 'res', write: 'rep', judge: 'cit' }[v.phase]);
   if (myTurn && L.localEnd - Date.now() <= 30e3) { L.warned = true; buzz([300, 150, 300]); alertSound(); toast('30초 남았어요!'); }
@@ -83,6 +87,8 @@ function render() {
   const app = document.getElementById('app');
   let h = `<header class="top"><div class="row" style="gap:10px"><h1>진실의 헤드라인</h1>${room ? `<span class="sub">방 ${esc(room)}</span>` : ''}</div>${L.joined && L.st ? `<span class="small">${esc(L.st.me.name)}</span>` : ''}</header><main class="wrap"><div class="phone col">`;
   if (L.status) h += `<div class="note" role="status">${esc(L.status)}</div>`;
+  if (L.st && L.autoEnd) h += `<div class="note" style="background:var(--greenT);color:var(--ink);font-weight:700">모두 완료! <span id="an">${Math.max(0, Math.ceil((L.autoEnd - Date.now()) / 1000))}</span>초 뒤 다음 단계로 넘어가요</div>`;
+  if (L.st && L.st.me.sub && L.st.phase !== 'result') h += `<div class="note" style="background:var(--redT);color:var(--ink)">자리를 비운 것 같아 지금은 AI가 대신 하고 있어요. 아무 버튼이나 누르면 지금 상태에서 다시 이어서 할 수 있어요. <button class="btn line" style="min-height:36px" onclick="U.back()">이어서 하기</button></div>`;
   if (!L.joined) h += vJoin();
   else if (!L.st) h += `<div class="card"><p class="mute" style="margin:0">선생님 화면과 연결하는 중이에요…</p></div>`;
   else h += vMain();
@@ -233,6 +239,8 @@ function renderStage() {
 let toastT = null;
 function toast(m) { let el = document.querySelector('.toast'); if (!el) { el = document.createElement('div'); el.className = 'toast'; document.body.appendChild(el); } el.textContent = m; clearTimeout(toastT); toastT = setTimeout(() => el.remove(), 2200); }
 
+let lastPing = 0;
+function ping() { if (Date.now() - lastPing > 5000) { lastPing = Date.now(); send({ t: 'prog', step: (L.rw && L.rw.step) || 0 }); } }
 window.U = {
   join() {
     unlockAudio(); tone(660, 0.1);
@@ -245,17 +253,18 @@ window.U = {
   },
   closeAlert() { unlockAudio(); L.alert = null; render(); },
   role(r) { send({ t: 'role', role: r }); },
-  sel(lv) { L.sel = lv; render(); },
+  sel(lv) { L.sel = lv; ping(); render(); },
+  back() { send({ t: 'prog', step: 0 }); },
   confirmRes() { const me = L.st.me; send({ t: 'res', stage: me.choices.length, lv: L.sel }); me.choices = me.choices.concat([L.sel]); L.sel = null; render(); window.scrollTo(0, 0); },
-  rTopic(t) { L.rw = { topic: t, step: 1, cites: [], ch: RQ.map(() => null), hl: null }; render(); window.scrollTo(0, 0); },
-  rCite(id) { const w = L.rw; w.cites = w.cites.includes(id) ? w.cites.filter(x => x !== id) : [...w.cites, id]; render(); },
+  rTopic(t) { send({ t: 'prog', step: 1 }); L.rw = { topic: t, step: 1, cites: [], ch: RQ.map(() => null), hl: null }; render(); window.scrollTo(0, 0); },
+  rCite(id) { ping(); const w = L.rw; w.cites = w.cites.includes(id) ? w.cites.filter(x => x !== id) : [...w.cites, id]; render(); },
   rBack() { L.rw = null; render(); },
-  rStep(s) { L.rw.step = s; render(); window.scrollTo(0, 0); },
-  rCh(i, c) { L.rw.ch[i] = c; render(); },
+  rStep(s) { send({ t: 'prog', step: s }); L.rw.step = s; render(); window.scrollTo(0, 0); },
+  rCh(i, c) { L.rw.ch[i] = c; ping(); render(); },
   rHl(i) { L.rw.hl = i; render(); },
   rSubmit() { const w = L.rw; w.sending = true; send({ t: 'article', topic: w.topic, cites: w.cites, ch: w.ch, hl: w.hl }); render(); setTimeout(() => { if (L.rw === w) { w.sending = false; render(); } }, 4000); },
-  cv(i) { L.cv = i; L.draft = { v: null, r: [] }; render(); window.scrollTo(0, 0); },
-  cv2(x) { L.draft.v = x; if (x === 'sup') L.draft.r = []; render(); },
+  cv(i) { ping(); L.cv = i; L.draft = { v: null, r: [] }; render(); window.scrollTo(0, 0); },
+  cv2(x) { ping(); L.draft.v = x; if (x === 'sup') L.draft.r = []; render(); },
   cr(e) { const r = L.draft.r; L.draft.r = r.includes(e) ? r.filter(x => x !== e) : [...r, e]; render(); },
   cSubmit() { const a = L.st.articles[L.cv], j = { v: L.draft.v, r: L.draft.r.slice() }; send({ t: 'judge', aid: a.id, j }); L.judgLocal[a.id] = j; U.nextArt(); },
   cSkip() { const a = L.st.articles[L.cv]; send({ t: 'judge', aid: a.id, j: { skip: true } }); L.judgLocal[a.id] = { skip: true }; U.nextArt(); },
