@@ -82,7 +82,7 @@ td.n,th.n{text-align:right;white-space:nowrap}
 @media(max-width:600px){.steps{grid-template-columns:repeat(3,minmax(0,1fr))}.top h1{font-size:20px}}
 
 /* 결과 발표 무대 */
-.stage{position:fixed;inset:0;z-index:20;background:radial-gradient(circle at 50% 35%,#2a2a3a,#0d0d12 70%);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px;overflow:hidden}
+.stage{position:fixed;inset:0;z-index:20;background:radial-gradient(circle at 50% 35%,#2a2a3a,#0d0d12 70%);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:safe center;text-align:center;padding:48px 24px 96px;overflow:auto}
 .stage .kicker{font-size:clamp(14px,2vw,20px);letter-spacing:.1em;opacity:.7}
 .stage .atitle{font-family:'Noto Serif KR',serif;font-weight:900;font-size:clamp(34px,7vw,84px);line-height:1.15;margin:10px 0 6px}
 .stage .adesc{font-size:clamp(14px,2vw,20px);opacity:.75}
@@ -111,3 +111,15 @@ td.n,th.n{text-align:right;white-space:nowrap}
 input.txt{width:100%;min-height:48px;font:inherit;font-size:16px;padding:0 12px;border:1.5px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink)}
 .tchip{min-height:40px;padding:4px 10px;border:1.5px solid #999;border-radius:8px;background:var(--card);font-size:13px;text-align:left}
 .tchip.on{border:2px solid var(--blue);background:var(--blueT);font-weight:700}
+
+.stage .pieces{display:flex;flex-wrap:wrap;gap:16px;justify-content:center;margin-top:22px;max-width:1100px}
+.stage .piece{background:#f6f3ec;color:#1a1a1a;width:min(520px,100%);text-align:left;border-radius:10px;padding:14px 18px;animation:pop .6s cubic-bezier(.2,1.4,.4,1) .9s both;box-shadow:0 10px 30px rgba(0,0,0,.4)}
+.stage .piece .pk{font-size:12px;color:#555;border-bottom:3px double #1a1a1a;padding-bottom:4px;margin-bottom:6px}
+.stage .piece .pt{font-family:'Noto Serif KR',serif;font-weight:900;font-size:clamp(17px,2.2vw,22px);line-height:1.35;margin-bottom:6px}
+.stage .piece p{margin:0;font-size:14px;line-height:1.65}
+.stage .piece .pl div{font-size:14px;line-height:1.5;padding:4px 0;border-top:1px solid #e4e0d6}
+.stage .piece .pl span{display:inline-block;min-width:62px;font-size:11px;font-weight:700;margin-right:6px}
+.stage .piece .ok{color:#2f6b4f}.stage .piece .bad{color:#b4441f}
+.stage .piece .pf{margin-top:8px;font-size:12px;font-weight:700;color:#555}
+.stage .piece.sm p,.stage .piece.sm .pl div{font-size:13px}
+@media (prefers-reduced-motion:reduce){.stage .piece{animation:none}}

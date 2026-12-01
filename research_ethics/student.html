@@ -227,7 +227,7 @@ function renderStage() {
   if (!r || r.st === 'done' || r.st === 'idle' || !r.aw) { el.innerHTML = ''; return; }
   const a = r.aw, win = a.winners.some(w => w.id === v.me.id);
   el.innerHTML = `<div class="stage"><div class="spot"></div><div class="count">${r.i + 1} / ${r.n}</div><div class="kicker" style="color:${a.col}">${a.d}</div><div class="atitle" style="font-size:clamp(30px,9vw,60px)">${a.t}</div>
-    ${r.st === 'drum' ? '<div class="drum">두구두구…</div>' : `<div class="winners">${a.winners.map(w => `<div class="win" style="--wc:${a.col}"><b style="font-size:clamp(28px,10vw,56px)">${esc(w.name)}</b><span>${esc(w.stat)}</span></div>`).join('')}</div>${win ? '<div class="atitle" style="font-size:28px;margin-top:20px">축하해요! 🎉</div>' : ''}${confettiHTML(win ? 80 : 30)}`}</div>`;
+    ${r.st === 'drum' ? '<div class="drum">두구두구…</div>' : `<div class="winners">${a.winners.map(w => `<div class="win" style="--wc:${a.col}"><b style="font-size:clamp(28px,10vw,56px)">${esc(w.name)}</b><span>${esc(w.stat)}</span></div>`).join('')}</div>${win ? '<div class="atitle" style="font-size:28px;margin-top:20px">축하해요! 🎉</div>' : ''}<div class="pieces">${pieceHTML(a.winners.find(w => w.id === v.me.id) || a.winners[0], true)}</div>${confettiHTML(win ? 80 : 30)}`}</div>`;
 }
 
 let toastT = null;

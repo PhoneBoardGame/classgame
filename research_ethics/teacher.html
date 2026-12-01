@@ -188,7 +188,7 @@ function renderStage() {
   else {
     h += `<div class="count">${rv.i + 1} / ${A.length}</div><div class="kicker" style="color:${a.col}">${a.d}</div><div class="atitle">${a.t}</div>`;
     if (rv.st === 'drum') h += `<div class="drum">두구두구두구…</div>`;
-    else h += `<div class="winners">${a.winners.map((w, k) => `<div class="win" style="--wc:${a.col};animation-delay:${k * 0.15}s"><b>${esc(w.name)}</b><span>${esc(w.stat)}</span></div>`).join('')}</div>${confettiHTML()}
+    else h += `<div class="winners">${a.winners.map((w, k) => `<div class="win" style="--wc:${a.col};animation-delay:${k * 0.15}s"><b>${esc(w.name)}</b><span>${esc(w.stat)}</span></div>`).join('')}</div><div class="pieces">${a.winners.slice(0, 2).map(w => pieceHTML(w)).join('')}</div>${a.winners.length > 2 ? `<div class="small" style="opacity:.6;margin-top:8px">공동 수상 ${a.winners.length}명 중 2명의 결과를 보여 줘요</div>` : ''}${confettiHTML()}
       <div class="sbtns"><button class="btn" onclick="T.reveal()">${rv.i >= A.length - 1 ? '전체 결과 보기' : '다음 상 공개 →'}</button></div>`;
   }
   el.innerHTML = h + '</div>';

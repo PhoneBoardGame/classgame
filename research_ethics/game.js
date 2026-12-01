@@ -211,7 +211,24 @@ function scoreAll(players, articles, judg) {
     { key:'hotRep', t:'화제의 기자상', d:'주목도가 가장 높은 기자', col:'#e0643a', ids: tops('rep', 'att', 'eth'), stat: id => '주목도 ' + sc[id].rep.att },
     { key:'trustRep', t:'신뢰받는 기자상', d:'윤리 점수가 가장 높은 기자', col:'#4f74d9', ids: tops('rep', 'eth', 'att'), stat: id => '윤리 점수 ' + sc[id].rep.eth + '점 · 주목도 ' + sc[id].rep.att },
     { key:'sharp', t:'날카로운 시민상', d:'판단한 기사 100% 적중 (3개 이상, 가장 많이)', col:'#3f9a6f', ids: sharp, stat: id => sc[id].cit.corr + '개 모두 적중' }
-  ].filter(x => x.ids.length).map(x => ({ key:x.key, t:x.t, d:x.d, col:x.col, winners: x.ids.map(id => ({ id, name: players.find(p => p.id === id).name, stat: x.stat(id) })) }));
+  ].filter(x => x.ids.length).map(x => ({ key:x.key, t:x.t, d:x.d, col:x.col, winners: x.ids.map(id => ({ id, name: players.find(p => p.id === id).name, stat: x.stat(id), piece: pieceFor(x.key, id) })) }));
+  // 수상자의 연구·기사·판단 하나
+  function pieceFor(key, id) {
+    const p = players.find(q => q.id === id);
+    if (key === 'hotRes' || key === 'honRes') {
+      const t = TOPICS[p.topic]; return { kind: '연구 결과', title: t.n, sub: p.label, lines: tEth(t).map((e, i) => ({ tag: e, s: t.st[e][p.choices[i] || 0], bad: (p.choices[i] || 0) > 0 })) };
+    }
+    if (key === 'hotRep' || key === 'trustRep') {
+      const mine = art.filter(x => x.a.rep === id).sort((a, b) => b.sup - a.sup); if (!mine.length) return null; const x = mine[0];
+      return { kind: '기사', title: x.a.title, sub: TOPICS[x.a.topic].n, text: x.a.paras.slice(0, 2).join(' '), foot: `지지 ${x.sup} · 반대 ${x.opp} · 위반 ${x.a.vset.length ? x.a.vset.join('·') : '없음'}` };
+    }
+    if (key === 'sharp') {
+      const J = judg[id] || {}; const ok = articles.filter(a => correct(a, J[a.id]));
+      const best = ok.find(a => J[a.id].v === 'opp') || ok[0]; if (!best) return null; const j = J[best.id];
+      return { kind: '날카로운 판단', title: best.title, sub: TOPICS[best.topic].n, text: best.paras[0], foot: j.v === 'opp' ? `판단: 반대 · ${j.r.join(', ')} → 정답!` : '판단: 지지 → 정답! (문제없는 기사)' };
+    }
+    return null;
+  }
   return { art, sc, awards };
 }
 
@@ -223,5 +240,9 @@ function buzz(p) { try { navigator.vibrate && navigator.vibrate(p); } catch (e) 
 function alertSound() { tone(880, 0.18); tone(1175, 0.22, 0.08, 0.2); }
 function drumroll(sec = 2.6) { for (let i = 0, t = 0; t < sec; i++, t += 0.07 + 0.05 * (1 - t / sec)) tone(110 + t * 30, 0.06, 0.05 + t * 0.03, t, 'triangle'); }
 function fanfare() { [523, 659, 784, 1047].forEach((f, i) => tone(f, i === 3 ? 0.6 : 0.16, 0.1, i * 0.14, 'square')); }
+function pieceHTML(w, small) {
+  const c = w.piece; if (!c) return '';
+  return `<div class="piece ${small ? 'sm' : ''}"><div class="pk">${esc(w.name)}의 ${esc(c.kind)} · ${esc(c.sub || '')}</div><div class="pt">${esc(c.title)}</div>${c.lines ? `<div class="pl">${c.lines.map(l => `<div><span class="${l.bad ? 'bad' : 'ok'}">${esc(l.tag)}</span>${esc(l.s)}</div>`).join('')}</div>` : `<p>${esc(c.text)}</p>`}${c.foot ? `<div class="pf">${esc(c.foot)}</div>` : ''}</div>`;
+}
 function confettiHTML(n = 60) { const c = ['#e0643a', '#4f74d9', '#3f9a6f', '#f2c14e', '#ffffff']; let h = ''; for (let i = 0; i < n; i++) h += `<i style="left:${rnd()*100}%;background:${c[i % c.length]};--dx:${(rnd() - 0.5) * 300}px;--r:${rnd() * 720}deg;animation-delay:${rnd() * 0.4}s;animation-duration:${1.8 + rnd() * 1.4}s"></i>`; return `<div class="confetti" aria-hidden="true">${h}</div>`; }
 const PEER_PREFIX = 'pbg-classgame-ethics-';
