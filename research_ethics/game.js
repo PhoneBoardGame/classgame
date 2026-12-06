@@ -127,7 +127,15 @@ const josa = (w, a, b) => { const c = w.charCodeAt(w.length - 1); return w + ((c
 const PEND = '⟨선택 대기 중⟩';
 const QUOTE = ['의미 있는 첫걸음이지만, 실제로 쓰이려면 더 많은 검증이 필요합니다.', '기대 이상의 결과가 나왔습니다. 머지않아 실용화도 가능할 것으로 봅니다.', '이번 연구는 세상을 바꿀 겁니다. 의심할 여지가 없습니다.'];
 
-function quotas(N, K) { let res = N <= 25 ? 7 : 8; if (N > 28) res = Math.round(N * 0.29); res = Math.max(res, 2*K); const rep = N <= 25 ? 5 : N > 28 ? Math.round(N * 0.22) : 6; return {res, rep, cit: Math.max(0, N - res - rep)}; }
+function quotas(N, K) {
+  let res, rep;
+  if (N >= 24 && N <= 28) { res = Math.max(N <= 25 ? 7 : 8, 2 * K); rep = N <= 25 ? 5 : 6; }
+  else { res = Math.max(K, Math.round(N * 0.3)); if (N >= 16) res = Math.max(res, 2 * K); rep = Math.max(1, Math.round(N * 0.22)); }
+  let cit = N - res - rep;
+  while (cit < 1 && rep > 1) { rep--; cit++; }   // 소규모: 시민이 최소 1명은 있게
+  while (cit < 1 && res > K) { res--; cit++; }
+  return { res, rep, cit: Math.max(0, cit) };
+}
 function aiChoose(hon) { const r = rnd(); return r < hon ? 0 : (r < hon + (1-hon)*0.55 ? 1 : 2); }
 const resAtt = ch => ch.reduce((a, c) => a + c*4, 0);   // 애매 +4, 심각 +8
 const resEth = ch => ch.filter(c => c === 0).length;

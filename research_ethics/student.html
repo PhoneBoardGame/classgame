@@ -51,6 +51,9 @@ function onState(v) {
   if (v.timerLeft != null) L.localEnd = Date.now() + v.timerLeft; else L.localEnd = null;
   L.autoEnd = v.autoNextLeft != null ? Date.now() + v.autoNextLeft : null;
   const me = v.me;
+  // 아직 반영 안 된 내 연구 선택은 유지 (늦게 도착한 상태가 덮어쓰지 않게)
+  if (v.phase === 'research' && prev && prev.phase === 'research' && L.localChoices && L.localChoices.length > me.choices.length) me.choices = L.localChoices.slice();
+  else L.localChoices = (me.choices || []).slice();
   if (!prev || prev.phase !== v.phase) {
     L.warned = false; L.sel = null; L.rw = null; L.cv = 0; L.draft = { v: null, r: [] }; L.judgLocal = {};
     if (prev) {
@@ -255,7 +258,7 @@ window.U = {
   role(r) { send({ t: 'role', role: r }); },
   sel(lv) { L.sel = lv; ping(); render(); },
   back() { send({ t: 'prog', step: 0 }); },
-  confirmRes() { const me = L.st.me; send({ t: 'res', stage: me.choices.length, lv: L.sel }); me.choices = me.choices.concat([L.sel]); L.sel = null; render(); window.scrollTo(0, 0); },
+  confirmRes() { const me = L.st.me; send({ t: 'res', stage: me.choices.length, lv: L.sel }); me.choices = me.choices.concat([L.sel]); L.localChoices = me.choices.slice(); L.sel = null; render(); window.scrollTo(0, 0); },
   rTopic(t) { send({ t: 'prog', step: 1 }); L.rw = { topic: t, step: 1, cites: [], ch: RQ.map(() => null), hl: null }; render(); window.scrollTo(0, 0); },
   rCite(id) { ping(); const w = L.rw; w.cites = w.cites.includes(id) ? w.cites.filter(x => x !== id) : [...w.cites, id]; render(); },
   rBack() { L.rw = null; render(); },
