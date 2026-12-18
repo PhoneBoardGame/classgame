@@ -1,0 +1,768 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>늑대와 비밀 단어</title>
+<meta name="claude:search" content="교실에서 반 전체가 각자 휴대폰으로 QR을 찍고 들어와 함께하는 하룻밤 단어 추리 게임. 선생님은 시장이 되어 비밀 단어를 고르고, 학생들은 예언자, 늑대인간, 시민 역할을 받아 한 사람씩 순서대로 한 번씩 질문을 보낸다. 한 바퀴 뒤 1분 동안 정답을 맞히고, 늑대인간의 예언자 지목이나 모두의 늑대인간 투표로 승부가 나며 아무도 탈락하지 않는다. 가상 학생과 해 보는 연습 모드가 있고, 달 뜬 밤 마을 그림의 어두운 화면이다.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Noto+Sans+KR:wght@400;500;700;900&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#120e24;--bg2:#1b1537;--panel:#251e48;--line:#3b3268;--ink:#f4f0ff;--mute:#bdb4da;--red:#ff5a6e;--teal:#4fd6bd;--moon:#efe9ff;--gold:#ffd27a}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Noto Sans KR",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,.disp{font-family:"Black Han Sans","Noto Sans KR",sans-serif;font-weight:400;line-height:1.12;margin:0}
+h1{font-size:clamp(36px,7vw,60px)}h2{font-size:clamp(24px,4vw,36px);margin-bottom:10px}h3{font-size:22px;margin-bottom:8px}
+p{margin:0 0 10px}small,.mute{color:var(--mute)}
+main{max-width:1180px;margin:0 auto;padding:16px 16px 48px}
+button{font:inherit;font-weight:700;border-radius:14px;min-height:48px;padding:10px 18px;cursor:pointer;background:var(--panel);color:var(--ink);border:1px solid var(--line);touch-action:manipulation}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--teal);outline-offset:2px}
+button.big{background:var(--moon);color:#120e24;border:0;font-size:19px;min-height:58px;padding:12px 26px}
+button.red{background:var(--red);color:#fff;border:0}button.teal{background:var(--teal);color:#0e1f1b;border:0}
+button.sm{min-height:44px;padding:6px 14px;font-size:15px}
+button:disabled{opacity:.4;cursor:default}
+input,select{font:inherit;font-size:17px;width:100%;min-height:48px;padding:8px 12px;border-radius:12px;border:1px solid var(--line);background:var(--bg2);color:var(--ink)}
+input:disabled{opacity:.5}
+label{display:grid;gap:6px;font-weight:500}
+.hero{position:relative;background:linear-gradient(#0b0820,#231a4a 70%,#2d2258);border-bottom:1px solid var(--line)}
+.hero svg{display:block;width:100%;height:auto;max-height:46vh;min-height:240px}
+.hero .t{position:absolute;inset:0 0 auto;padding:clamp(16px,4vw,40px);max-width:1180px;margin:0 auto}
+.hero .t p{color:var(--mute);font-size:clamp(15px,2vw,19px);max-width:34em;margin-top:10px}
+.pick{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:14px;margin:22px 0}
+.pick button{min-height:118px;text-align:left;padding:18px 20px;display:grid;gap:6px;border-radius:20px;align-content:start}
+.pick button b{font-family:"Black Han Sans",sans-serif;font-weight:400;font-size:26px}
+.pick button span{font-weight:400;color:var(--mute)}
+.pick .main{background:var(--moon);color:#120e24}.pick .main span{color:#3b3268}
+.card{background:var(--bg2);border:1px solid var(--line);border-radius:20px;padding:clamp(14px,3vw,24px);margin:14px 0}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:12px;margin:10px 0 16px}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.two{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:18px;align-items:start}
+@media(max-width:820px){.two{grid-template-columns:minmax(0,1fr)}}
+.roles{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:10px;margin:12px 0}
+.role{border-radius:14px;padding:12px 14px;background:var(--panel);border-left:6px solid var(--moon)}
+.role b{display:block;font-size:17px}.role.wolf{border-color:var(--red)}.role.seer{border-color:var(--teal)}.role.mayor{border-color:var(--gold)}
+details summary{cursor:pointer;font-weight:700;font-size:18px;min-height:44px;display:flex;align-items:center}
+ol.steps{padding-left:1.3em;margin:8px 0}ol.steps li{margin:6px 0}
+.code{font-family:"Black Han Sans",sans-serif;font-size:clamp(54px,10vw,110px);letter-spacing:.1em;color:var(--moon);line-height:1;margin:6px 0 10px}
+.qr{background:#fff;padding:12px;border-radius:16px;width:max-content;max-width:100%}
+.qr img,.qr canvas{display:block;width:min(240px,64vw);height:auto}
+.url{font-size:13px;color:var(--mute);overflow-wrap:anywhere}
+.people{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+.chip{border-radius:999px;padding:6px 12px;background:var(--panel);font-weight:700;font-size:15px;display:inline-flex;align-items:center;gap:6px}
+.chip.off{opacity:.45}.chip.wolf{background:var(--red);color:#fff}.chip.seer{background:var(--teal);color:#0e1f1b}.chip.mayor{background:var(--gold);color:#2a1d00}
+.chip button{min-height:28px;padding:0 8px;border-radius:99px;font-size:13px;background:transparent;border:1px solid currentColor;color:inherit}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--teal)}.off .dot{background:var(--mute)}
+.chat{background:var(--bg2);border:1px solid var(--line);border-radius:18px;padding:12px;height:min(52vh,520px);overflow-y:auto;display:flex;flex-direction:column;gap:8px}
+.chat.tall{height:min(64vh,680px)}
+.msg{padding:8px 12px;border-radius:14px;background:var(--panel);max-width:88%;overflow-wrap:anywhere}
+.msg b{margin-right:6px}
+.msg.a{align-self:flex-end;background:#3a3014;border:1px solid #6b5823}.msg.a b{color:var(--gold)}
+.msg.g{background:#162b33}.msg.g.ok{background:var(--teal);color:#0e1f1b}
+.msg.sys{align-self:center;background:none;color:var(--mute);font-size:14px;text-align:center;max-width:100%}
+.msg.me{outline:2px solid var(--teal)}
+.big .msg{font-size:clamp(18px,2.2vw,26px)}
+.turnbar{border-radius:16px;padding:12px 16px;background:var(--panel);margin-bottom:10px}
+.turnbar.mine{background:var(--teal);color:#0e1f1b;animation:pulse 1s ease-in-out 3}
+@keyframes pulse{50%{transform:scale(1.03)}}
+.tm{font-family:"Black Han Sans",sans-serif;font-size:clamp(56px,13vw,120px);line-height:1;color:var(--moon);font-variant-numeric:tabular-nums}
+.tm.low{color:var(--red)}
+.qbox{background:var(--panel);border-radius:18px;padding:16px;margin:10px 0}
+.qbox .q{font-size:clamp(22px,3.4vw,32px);font-weight:700;margin:4px 0 12px}
+.ans{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,118px),1fr));gap:8px}
+.ans button{min-height:64px;font-size:20px}
+.ans .yes{background:var(--teal);color:#0e1f1b;border:0}.ans .no{background:var(--red);color:#fff;border:0}.ans .ok{background:var(--moon);color:#120e24;border:0}
+.send{display:flex;gap:8px;margin-top:10px}.send input{flex:1}.send button{flex:none}
+.word{font-family:"Black Han Sans",sans-serif;color:var(--teal)}
+.sugg{display:flex;flex-wrap:wrap;gap:10px;margin:10px 0}
+.sugg button{font-size:22px;min-height:64px;padding:10px 22px}
+.sugg button.sel{background:var(--teal);color:#0e1f1b;border:0}
+.banner{border-radius:22px;padding:clamp(18px,4vw,34px);text-align:center;margin-bottom:14px}
+.banner.citizen{background:var(--moon);color:#120e24}.banner.wolf{background:var(--red);color:#fff}
+.err{color:var(--red);font-weight:700;min-height:1.4em;margin-top:8px}
+.status{font-size:14px;color:var(--mute)}.status.bad{color:var(--red);font-weight:700}
+.rolecard{border-radius:22px;min-height:min(46vh,340px);display:grid;place-items:center;text-align:center;padding:20px;cursor:pointer;user-select:none;-webkit-user-select:none;border:2px solid var(--line);background:repeating-linear-gradient(45deg,#1b1537 0 14px,#211a43 14px 28px);margin:10px 0}
+.rolecard.on{background:var(--panel)}.rolecard.on.wolf{background:#3a1424;border-color:var(--red)}.rolecard.on.seer{background:#0f2e2a;border-color:var(--teal)}
+.rn{font-family:"Black Han Sans",sans-serif;font-size:clamp(44px,12vw,72px);line-height:1}
+.wolf .rn{color:var(--red)}.seer .rn{color:var(--teal)}
+.secret{font-family:"Black Han Sans",sans-serif;font-size:clamp(36px,10vw,56px);margin:12px 0 4px}
+.targets{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,130px),1fr));gap:8px;margin:10px 0}
+.targets button.sel{background:var(--moon);color:#120e24;border:0}
+.top{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px}
+.linkbtn{color:var(--mute);background:none;border:0;min-height:44px;padding:0;font-weight:500;text-decoration:underline}
+.phone{border:10px solid #000;border-radius:34px;background:var(--bg);max-width:400px;margin:0 auto;padding:12px;min-height:640px}
+.phone .chat{height:300px}
+.demo{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,400px);gap:18px;align-items:start}
+@media(max-width:960px){.demo{grid-template-columns:minmax(0,1fr)}}
+.flash{animation:fl .6s ease-in-out 3}@keyframes fl{50%{background:var(--teal)}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div id="root"><main><h1>늑대와 비밀 단어</h1><p class="mute">불러오는 중…</p></main></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js" defer></script>
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js" defer></script>
+<script>
+{
+/* ---------- 기본 설정 ---------- */
+const PREFIX = 'wordwolf-class-';
+const W_SCHOOL = ['칠판','급식','지우개','체육복','교복','자판기','운동장','시간표','졸업식','수학여행','휴대폰','이어폰','우산','편의점','버스','지하철','자전거','냉장고','세탁기','엘리베이터','신호등','택배','영화관','노래방','놀이공원','눈사람','크리스마스트리','목도리','달력','거울','베개','칫솔','안경','손목시계','책가방','사물함','방학','교과서','필통'];
+const W_SCI = ['자석','화산','지진','무지개','번개','블랙홀','태양','달','인공위성','로켓','현미경','비커','세포','산소','이산화탄소','얼음','소금','전구','건전지','발전기','원자','중력','마찰력','광합성','백신','바이러스','화석','엽록체','반도체','망원경','온도계','용수철','롤러코스터','프리즘','빙하','혜성','뉴런','주기율표','미세먼지'];
+const W_FOOD = ['기린','펭귄','고양이','강아지','코끼리','상어','문어','거북이','판다','나비','꿀벌','독수리','공룡','햄스터','고래','떡볶이','김밥','라면','치킨','피자','짜장면','아이스크림','수박','귤','딸기','바나나','초콜릿','삼겹살','마라탕','탕후루','붕어빵','호떡','우유','계란','감자튀김'];
+const CATS = [
+  {name:'섞어서', words:[...new Set([...W_SCHOOL, ...W_SCI, ...W_FOOD])]},
+  {name:'학교·일상', words:W_SCHOOL}, {name:'과학', words:W_SCI}, {name:'동물·음식', words:W_FOOD}
+];
+const RN = {wolf:'늑대인간', seer:'예언자', citizen:'시민', watch:'관전'};
+const ANSWERS = [['예','yes'],['아니요','no'],['글쎄요',''],['가까워요!',''],['완전 멀어요',''],['정답!','ok']];
+const BOT_NAMES = ['민준','서연','도윤','하은','지호','서윤','예준','지우','시우','수아','주원','하린','지안','유나','건우','채원','우진','다은','현우','소율','선우','예린','연우','윤서','준서','아린'];
+const BOT_Q = ['그것은 살아 있나요?','교실에 있나요?','손으로 들 수 있나요?','먹을 수 있나요?','전기가 필요한가요?','동물인가요?','우리 집에도 있나요?','과학 시간에 배우나요?','크기가 자동차보다 큰가요?','색깔이 있나요?','겨울과 관련 있나요?','물에 뜨나요?','사람이 만든 건가요?','하늘에 있나요?','매일 쓰나요?'];
+
+const $ = (id, r = document) => r.querySelector('#' + id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const clean = (s, n) => String(s || '').replace(/\s+/g, ' ').trim().slice(0, n);
+const shuffle = a => { a = [...a]; for (let i = a.length - 1; i > 0; i--){ const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const fmt = ms => { const s = Math.max(0, Math.ceil(ms / 1000)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+const store = {
+  get(k, d){ try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch(e){ return d; } },
+  set(k, v){ try { localStorage.setItem(k, JSON.stringify(v)); } catch(e){} },
+  del(k){ try { localStorage.removeItem(k); } catch(e){} }
+};
+const autoWolves = p => Math.max(1, Math.round(p / 8));
+const autoSeers = p => Math.max(1, Math.round(p / 12));
+const ENDS = ['입니까','인가요','이에요','예요','이야','이죠','이요','야','죠','요','임','이다','다'];
+function guessMatch(guess, word){
+  const w = String(word).replace(/\s/g, '').toLowerCase();
+  let b = String(guess).toLowerCase().replace(/^\s*(정답은|정답|답은|혹시)\s*/, '').replace(/[\s.,!?~"'·]/g, '');
+  if (b === w) return true;
+  return ENDS.some(e => b.endsWith(e) && b.slice(0, -e.length) === w);
+}
+let audio = null;
+function wakeAudio(){ try { if (!audio) audio = new (window.AudioContext || window.webkitAudioContext)(); if (audio.state === 'suspended') audio.resume(); } catch(e){} }
+function beep(n = 2, f = 760){
+  try { if (!audio) return; for (let i = 0; i < n; i++){ const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime + i * 0.22; o.frequency.value = f; o.connect(g); g.connect(audio.destination); g.gain.setValueAtTime(0.25, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.18); o.start(t); o.stop(t + 0.2); } } catch(e){}
+}
+function buzz(p){ try { navigator.vibrate && navigator.vibrate(p); } catch(e){} }
+let wakeLock = null;
+async function keepAwake(){ try { if ('wakeLock' in navigator && !wakeLock){ wakeLock = await navigator.wakeLock.request('screen'); wakeLock.addEventListener('release', () => wakeLock = null); } } catch(e){} }
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') keepAwake(); });
+function myKey(){ let k = store.get('ww-key', ''); if (!k){ k = Math.random().toString(36).slice(2) + Date.now().toString(36); store.set('ww-key', k); } return k; }
+const baseUrl = () => location.origin + location.pathname;
+const roomUrl = code => baseUrl() + '?room=' + code;
+
+/* 화면을 다시 그릴 때 입력 중인 글자·커서·채팅 스크롤 유지 */
+function paint(root, html){
+  const vals = {}; root.querySelectorAll('input[id]').forEach(i => vals[i.id] = i.value);
+  const a = document.activeElement, fid = a && root.contains(a) && a.id, ss = fid && a.selectionStart, se = fid && a.selectionEnd;
+  const ch = root.querySelector('.chat'), atBottom = !ch || ch.scrollHeight - ch.scrollTop - ch.clientHeight < 60, oldTop = ch ? ch.scrollTop : 0;
+  root.innerHTML = html;
+  root.querySelectorAll('input[id]').forEach(i => { if (i.id in vals && !i.hasAttribute('data-fresh')) i.value = vals[i.id]; });
+  if (fid){ const n = $(fid, root); if (n && !n.disabled){ n.focus({preventScroll:true}); try { n.setSelectionRange(ss, se); } catch(e){} } }
+  const nc = root.querySelector('.chat'); if (nc) nc.scrollTop = atBottom ? nc.scrollHeight : oldTop;
+  drawQRs(root);
+}
+function drawQRs(root){
+  root.querySelectorAll('.qr[data-url]').forEach(box => {
+    const url = box.dataset.url;
+    const draw = () => { if (!window.QRCode) return false; box.innerHTML = ''; try { new QRCode(box, {text:url, width:240, height:240, correctLevel:QRCode.CorrectLevel.M}); } catch(e){ box.remove(); } return true; };
+    if (!draw()){ let n = 0; const t = setInterval(() => { if (draw() || ++n > 20){ clearInterval(t); if (!window.QRCode) box.remove(); } }, 300); }
+  });
+}
+setInterval(() => document.querySelectorAll('.tm[data-end]').forEach(el => { const left = +el.dataset.end - Date.now(); el.textContent = fmt(left); el.classList.toggle('low', left <= 15000); }), 250);
+const tmHtml = (end, cls = '') => end ? `<div class="tm ${cls}" data-end="${end}">${fmt(end - Date.now())}</div>` : '';
+
+/* ---------- 시장(호스트) 게임 엔진 ---------- */
+class Host {
+  constructor(code, demo){
+    this.code = code; this.demo = demo; this.links = new Set(); this.seq = 1; this.onChange = () => {};
+    this.s = { phase:'lobby', players:[], cfg:{wolves:0, seers:0, cat:0}, word:'', sugg:[], order:[], turn:0, chat:[], pending:null, endAt:0, result:null, round:0 };
+    this.lastGuess = {};
+    setInterval(() => this.tick(), 500);
+    setInterval(() => this.heartbeat(), 4000);
+  }
+  restore(saved){ Object.assign(this.s, saved.s); this.seq = saved.seq || 1; this.s.players.forEach(p => { p.online = false; p.seen = 0; }); }
+  save(){ if (!this.demo) store.set('ww-host', {code:this.code, s:JSON.parse(JSON.stringify(this.s, (k, v) => k === 'link' ? undefined : v)), seq:this.seq, at:Date.now()}); }
+  P(id){ return this.s.players.find(p => p.id === id); }
+  inGame(){ return this.s.players.filter(p => p.role && p.role !== 'watch'); }
+  sys(text){ this.s.chat.push({k:'sys', text}); }
+  onLink(link){
+    this.links.add(link);
+    link.onData = m => this.onMsg(link, m);
+    link.onClose = () => { this.links.delete(link); const p = link.pid && this.P(link.pid); if (p && p.link === link){ p.online = false; this.sync(); } };
+  }
+  heartbeat(){
+    let ch = false; const now = Date.now();
+    this.s.players.forEach(p => { if (p.bot) return; const on = !!p.link && this.links.has(p.link) && now - (p.seen || 0) < 16000; if (on !== p.online){ p.online = on; ch = true; } });
+    if (ch) this.sync();
+  }
+  onMsg(link, m){
+    if (!m || typeof m !== 'object') return;
+    const s = this.s;
+    if (m.t === 'hello'){
+      if (m.screen){ link.screen = true; this.sync(); return; }
+      const key = clean(m.key, 60); if (!key) return;
+      let p = s.players.find(x => x.key === key);
+      if (!p){
+        let name = clean(m.name, 16) || '이름없음';
+        if (s.players.some(x => x.name === name)){ let i = 2; while (s.players.some(x => x.name === name + i)) i++; name = name + i; }
+        p = { id:this.seq++, key, name, role: s.phase === 'lobby' ? null : 'watch', asked:false, vote:null, pick:null, ack:false, bot:!!m.bot };
+        s.players.push(p);
+        if (s.phase !== 'lobby') this.sys(`${p.name} 님이 들어왔어요 (이번 판은 구경)`);
+      }
+      if (p.link && p.link !== link) this.links.delete(p.link);
+      p.link = link; p.online = true; p.seen = Date.now(); link.pid = p.id;
+      this.sync(); return;
+    }
+    const p = link.pid && this.P(link.pid); if (!p) return;
+    p.seen = Date.now();
+    if (m.t === 'ping'){ if (!p.online){ p.online = true; this.sync(); } return; }
+    const playing = p.role && p.role !== 'watch';
+    if (m.t === 'ack' && s.phase === 'ready'){ p.ack = true; }
+    else if (m.t === 'ask' && s.phase === 'ask' && s.order[s.turn] === p.id && !s.pending && !p.asked){
+      const text = clean(m.text, 120); if (!text) return;
+      p.asked = true; s.pending = {pid:p.id, text}; s.chat.push({k:'q', pid:p.id, name:p.name, text});
+    }
+    else if (m.t === 'guess' && s.phase === 'guess' && playing){
+      const text = clean(m.text, 40); if (!text) return;
+      if (Date.now() - (this.lastGuess[p.id] || 0) < 1500) return;
+      this.lastGuess[p.id] = Date.now();
+      const ok = guessMatch(text, s.word);
+      s.chat.push({k:'g', pid:p.id, name:p.name, text, ok});
+      if (ok){ this.correct(`${p.name} 님이 맞혔어요!`); return; }
+    }
+    else if (m.t === 'pick' && s.phase === 'hunt' && p.role === 'wolf'){
+      const t = this.P(m.target); if (!t || t.role === 'wolf' || t.role === 'watch' || !t.role) return;
+      p.pick = t.id;
+      if (this.inGame().filter(x => x.role === 'wolf').every(x => x.pick)){ this.sync(); setTimeout(() => this.s.phase === 'hunt' && this.resolveHunt(), 1200); return; }
+    }
+    else if (m.t === 'vote' && s.phase === 'vote' && playing){
+      const t = this.P(m.target); if (!t || t.id === p.id || !t.role || t.role === 'watch') return;
+      p.vote = t.id;
+      if (this.inGame().filter(x => x.online || x.bot).every(x => x.vote)){ this.sync(); setTimeout(() => this.s.phase === 'vote' && this.resolveVote(), 1200); return; }
+    }
+    else return;
+    this.sync();
+  }
+  /* 시장의 조작 */
+  kick(id){ const p = this.P(id); if (!p) return; this.s.players = this.s.players.filter(x => x !== p); if (p.link){ try { p.link.send({t:'kicked'}); } catch(e){} } this.sync(); }
+  deal(){
+    const s = this.s, ps = s.players.filter(p => p.online || p.bot);
+    s.players.forEach(p => { p.role = null; p.asked = false; p.vote = null; p.pick = null; p.ack = false; });
+    const n = ps.length, w = s.cfg.wolves || autoWolves(n), se = s.cfg.seers || autoSeers(n);
+    if (n < 3) return '학생이 3명 이상 들어와야 해요.';
+    if (w + se >= n) return '늑대인간과 예언자를 합친 수가 참가 인원보다 적어야 해요.';
+    s.players.forEach(p => { if (!ps.includes(p)) p.role = 'watch'; });
+    const sh = shuffle(ps);
+    sh.forEach((p, i) => p.role = i < w ? 'wolf' : i < w + se ? 'seer' : 'citizen');
+    s.word = ''; s.chat = []; s.pending = null; s.result = null; s.endAt = 0; s.order = []; s.turn = 0; s.round++;
+    s.phase = 'word'; this.newSugg();
+    this.sys(`역할을 나눴어요. 늑대인간 ${w}명, 예언자 ${se}명, 시민 ${n - w - se}명`);
+    this.sync(); return '';
+  }
+  newSugg(){ const pool = CATS[this.s.cfg.cat].words.filter(x => !this.s.sugg.includes(x)); this.s.sugg = shuffle(pool).slice(0, 4); }
+  setWord(word){
+    word = clean(word, 20); if (!word) return '단어를 골라 주세요.';
+    this.s.word = word; this.s.phase = 'ready';
+    this.sys('시장이 비밀 단어를 정했어요. 예언자와 늑대인간은 단어를 확인하세요.');
+    this.sync(); return '';
+  }
+  startAsk(){
+    const s = this.s; s.order = shuffle(this.inGame()).map(p => p.id); s.turn = 0; s.pending = null; s.endAt = 0;
+    s.phase = 'ask'; this.sys('질문 순서가 정해졌어요. 차례가 된 사람은 질문 하나를 보내세요.'); this.sync();
+  }
+  answer(text){
+    const s = this.s; text = clean(text, 80); if (!text) return;
+    const q = s.pending ? this.P(s.pending.pid) : null;
+    s.chat.push({k:'a', text, to:q ? q.name : ''});
+    if (text === '정답!'){ s.pending = null; this.correct(q ? `${q.name} 님의 질문으로 정답이 나왔어요!` : '정답이 나왔어요!'); return; }
+    if (s.pending){ s.pending = null; this.advance(); return; }
+    this.sync();
+  }
+  skip(){ const s = this.s; const p = this.P(s.order[s.turn]); if (p) this.sys(`${p.name} 님 차례를 건너뛰었어요.`); s.pending = null; this.advance(); }
+  advance(){ const s = this.s; s.turn++; if (s.turn >= s.order.length) this.startGuess(); else this.sync(); }
+  startGuess(){ const s = this.s; s.phase = 'guess'; s.pending = null; s.endAt = Date.now() + 60000; this.sys('한 바퀴 끝! 1분 동안 모두 정답을 맞혀 보세요.'); this.sync(); }
+  correct(why){
+    const s = this.s; s.phase = 'hunt'; s.endAt = Date.now() + 60000; s.guessed = true;
+    s.players.forEach(p => p.pick = null);
+    this.sys(`${why} 비밀 단어는 "${s.word}"였어요.`);
+    this.sys('늑대인간의 마지막 기회! 늑대인간은 1분 안에 예언자라고 생각하는 사람을 한 명씩 지목해요.');
+    this.sync();
+  }
+  acceptGuess(i){ const c = this.s.chat[i]; if (this.s.phase !== 'guess' || !c || c.k !== 'g') return; c.ok = true; this.correct(`${c.name} 님이 맞혔어요!`); }
+  startVote(){
+    const s = this.s; s.phase = 'vote'; s.endAt = Date.now() + 90000; s.guessed = false;
+    s.players.forEach(p => p.vote = null);
+    this.sys(`시간 끝! 비밀 단어는 "${s.word}"였어요. 1분 30초 동안 이야기하고, 늑대인간이라고 생각하는 사람에게 투표하세요.`);
+    this.sync();
+  }
+  resolveHunt(){
+    const s = this.s, wolves = this.inGame().filter(p => p.role === 'wolf');
+    const picks = wolves.filter(p => p.pick).map(p => this.P(p.pick)).filter(Boolean);
+    const hit = picks.filter(p => p.role === 'seer');
+    const names = a => [...new Set(a.map(p => p.name))].join(', ');
+    this.finish(hit.length ? 'wolf' : 'citizen', hit.length
+      ? `정답은 맞혔지만, 늑대인간이 예언자 ${names(hit)} 님을 찾아냈어요.`
+      : `정답을 맞혔고, 늑대인간은 예언자를 찾지 못했어요.${picks.length ? ` (지목: ${names(picks)})` : ''}`);
+  }
+  resolveVote(){
+    const s = this.s, ps = this.inGame(), tally = {};
+    ps.forEach(p => { if (p.vote) tally[p.vote] = (tally[p.vote] || 0) + 1; });
+    const max = Math.max(0, ...Object.values(tally));
+    if (!max){ this.finish('wolf', '정답을 못 맞혔고, 아무도 투표하지 않았어요.'); return; }
+    const top = Object.keys(tally).filter(k => tally[k] === max).map(k => this.P(+k)).filter(Boolean);
+    const hit = top.filter(p => p.role === 'wolf'), tn = top.map(p => p.name).join(', ');
+    this.finish(hit.length ? 'citizen' : 'wolf', hit.length
+      ? `정답은 못 맞혔지만, 가장 많은 표(${max}표)를 받은 ${tn} 님 중에 늑대인간이 있었어요.`
+      : `정답을 못 맞혔고, 가장 많은 표(${max}표)를 받은 ${tn} 님은 늑대인간이 아니었어요.`);
+  }
+  finish(win, why){
+    const s = this.s, order = {wolf:0, seer:1, citizen:2};
+    s.phase = 'end'; s.endAt = 0;
+    s.result = { win, why, word:s.word, roles:this.inGame().sort((a, b) => order[a.role] - order[b.role]).map(p => ({name:p.name, role:p.role})) };
+    this.sys(win === 'wolf' ? '늑대인간 승리!' : '시민 승리!');
+    this.sync();
+  }
+  toLobby(){ const s = this.s; s.phase = 'lobby'; s.players.forEach(p => { p.role = null; p.asked = false; p.vote = null; p.pick = null; p.ack = false; }); s.chat = []; s.result = null; s.endAt = 0; s.order = []; s.pending = null; this.sync(); }
+  plus(ms){ if (this.s.endAt){ this.s.endAt += ms; this.sync(); } }
+  endNow(){ const ph = this.s.phase; if (ph === 'guess') this.startVote(); else if (ph === 'hunt') this.resolveHunt(); else if (ph === 'vote') this.resolveVote(); }
+  tick(){ const s = this.s; if (s.endAt && Date.now() >= s.endAt && ['guess','hunt','vote'].includes(s.phase)){ s.endAt = 0; beep(3); this.endNow(); } }
+  /* 상태 보내기 */
+  view(p){
+    const s = this.s, now = Date.now();
+    const v = {
+      phase:s.phase, code:this.code, round:s.round,
+      players:s.players.filter(x => s.phase === 'lobby' || (x.role && x.role !== 'watch')).map(x => ({id:x.id, name:x.name, online:x.online || !!x.bot})),
+      watchers:s.players.filter(x => x.role === 'watch').length,
+      order:s.order, turn:s.turn, cur:s.phase === 'ask' ? s.order[s.turn] || 0 : 0,
+      chat:s.chat.slice(-70).map(c => ({k:c.k, pid:c.pid, name:c.name, text:c.text, ok:c.ok, to:c.to})),
+      pending:!!s.pending, left:s.endAt ? Math.max(0, s.endAt - now) : 0,
+      wolves:this.inGame().filter(x => x.role === 'wolf').length, seers:this.inGame().filter(x => x.role === 'seer').length,
+      voted:this.inGame().filter(x => x.vote).length, picked:this.inGame().filter(x => x.role === 'wolf' && x.pick).length,
+      result:s.result
+    };
+    if (p){
+      const knows = (p.role === 'wolf' || p.role === 'seer');
+      v.me = { id:p.id, name:p.name, role:p.role, word:knows ? s.word : '', mates:p.role === 'wolf' ? this.inGame().filter(x => x.role === 'wolf' && x !== p).map(x => x.name) : [],
+        asked:p.asked, vote:p.vote, pick:p.pick, ack:p.ack };
+    }
+    return v;
+  }
+  sync(){
+    for (const l of this.links){
+      try { l.send({t:'state', s:this.view(l.screen ? null : this.s.players.find(p => p.link === l))}); } catch(e){}
+    }
+    this.save(); this.onChange();
+  }
+}
+
+/* ---------- 연결 (PeerJS / 연습 모드) ---------- */
+function localPair(){
+  const a = {}, b = {};
+  a.send = m => setTimeout(() => b.onData && b.onData(JSON.parse(JSON.stringify(m))), 15);
+  b.send = m => setTimeout(() => a.onData && a.onData(JSON.parse(JSON.stringify(m))), 15);
+  return [a, b];
+}
+function peerReady(cb){
+  if (window.Peer) return cb(true);
+  let n = 0; const t = setInterval(() => { if (window.Peer){ clearInterval(t); cb(true); } else if (++n > 30){ clearInterval(t); cb(false); } }, 200);
+}
+function hostPeer(host, setStatus){
+  let peer = null, tries = 0;
+  const open = () => {
+    peer = new Peer(PREFIX + host.code, {debug:0});
+    peer.on('open', () => { tries = 0; setStatus('ok', '방이 열렸어요'); });
+    peer.on('connection', conn => {
+      const link = { send:m => { try { conn.open && conn.send(m); } catch(e){} } };
+      conn.on('open', () => host.onLink(link));
+      conn.on('data', m => link.onData && link.onData(m));
+      conn.on('close', () => link.onClose && link.onClose());
+      conn.on('error', () => link.onClose && link.onClose());
+    });
+    peer.on('disconnected', () => { setStatus('bad', '서버와 연결이 끊겨 다시 연결하는 중…'); setTimeout(() => { try { if (!peer.destroyed) peer.reconnect(); } catch(e){} }, 1500); });
+    peer.on('error', e => {
+      if (e.type === 'unavailable-id'){
+        if (++tries > 12){ setStatus('bad', '이 방 코드를 아직 쓸 수 없어요. 새 방을 만들어 주세요.'); return; }
+        setStatus('bad', '방을 다시 여는 중… (' + tries + ')'); try { peer.destroy(); } catch(_){} setTimeout(open, 3000);
+      } else if (e.type === 'network' || e.type === 'server-error' || e.type === 'socket-error' || e.type === 'socket-closed'){
+        setStatus('bad', '인터넷 연결을 확인해 주세요. 다시 시도하는 중…');
+        setTimeout(() => { try { if (peer.destroyed){ open(); } else if (peer.disconnected) peer.reconnect(); } catch(_){} }, 3000);
+      }
+    });
+  };
+  open();
+}
+
+/* ---------- 학생 / 큰 화면 ---------- */
+class Client {
+  constructor(root, o){
+    Object.assign(this, {root, code:o.code, name:o.name, screen:!!o.screen, key:o.key, local:o.local, phone:!!o.phone});
+    this.st = null; this.status = '연결하는 중…'; this.bad = false; this.showRole = false; this.wasMyTurn = false; this.lastPhase = ''; this.kicked = false; this.connected = false;
+    root.addEventListener('click', e => this.click(e));
+    root.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.dataset.enter){ e.preventDefault(); this.act(e.target.dataset.enter); } });
+    setInterval(() => this.connected && this.send({t:'ping'}), 5000);
+  }
+  start(){
+    if (this.local){ this.link = this.local; this.local.onData = m => this.onMsg(m); this.connected = true; this.status = '연결됨'; this.hello(); this.render(); return; }
+    this.render(); this.connect();
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && !this.connected) this.connect(); });
+  }
+  connect(){
+    if (this.kicked || this.connecting) return; this.connecting = true;
+    const go = () => {
+      const my = this.attempt = (this.attempt || 0) + 1;
+      const conn = this.peer.connect(PREFIX + this.code, {reliable:true});
+      const to = setTimeout(() => { if (!this.connected && my === this.attempt){ this.connecting = false; try { conn.close(); } catch(e){} this.setStatus('방에 연결하지 못했어요. 다시 시도하는 중…', true); setTimeout(() => this.connect(), 2500); } }, 9000);
+      conn.on('open', () => { clearTimeout(to); if (my !== this.attempt){ try { conn.close(); } catch(e){} return; } this.connecting = false; this.connected = true; this.link = { send:m => { try { conn.send(m); } catch(e){} } }; this.setStatus('연결됨', false); this.hello(); });
+      conn.on('data', m => { if (my === this.attempt) this.onMsg(m); });
+      conn.on('close', () => { clearTimeout(to); if (this.connected && my === this.attempt){ this.connected = false; this.connecting = false; this.setStatus('연결이 끊겼어요. 다시 연결하는 중…', true); setTimeout(() => this.connect(), 1500); } });
+    };
+    if (this.peer && !this.peer.destroyed && this.peer.open) return go();
+    if (this.peer && !this.peer.destroyed && this.peer.disconnected){ try { this.peer.reconnect(); } catch(e){} }
+    if (!this.peer || this.peer.destroyed){
+      this.peer = new Peer({debug:0});
+      this.peer.on('error', e => {
+        this.connecting = false;
+        if (e.type === 'peer-unavailable') this.setStatus('방을 찾을 수 없어요. 코드를 확인하거나 선생님 화면이 켜져 있는지 확인해 주세요.', true);
+        else this.setStatus('연결 문제가 생겼어요. 다시 시도하는 중…', true);
+        setTimeout(() => this.connect(), 3000);
+      });
+      this.peer.on('disconnected', () => { setTimeout(() => { try { if (!this.peer.destroyed) this.peer.reconnect(); } catch(_){} }, 1500); });
+    }
+    if (this.peer.open) go(); else this.peer.once('open', go);
+  }
+  hello(){ this.send({t:'hello', key:this.key, name:this.name, screen:this.screen}); }
+  send(m){ if (this.link) this.link.send(m); }
+  setStatus(t, bad){ this.status = t; this.bad = bad; this.render(); }
+  onMsg(m){
+    if (!m) return;
+    if (m.t === 'kicked'){ this.kicked = true; this.connected = false; this.st = null; this.status = '선생님이 이 휴대폰을 방에서 내보냈어요.'; this.bad = true; this.render(); return; }
+    if (m.t !== 'state') return;
+    const s = m.s; s.endLocal = s.left ? Date.now() + s.left : 0;
+    const me = s.me, myTurn = !!(me && s.phase === 'ask' && s.cur === me.id && !me.asked);
+    if (!this.screen && !this.phone){
+      if (myTurn && !this.wasMyTurn){ buzz([300, 120, 300, 120, 300]); beep(3, 880); }
+      if (s.phase !== this.lastPhase && me){
+        if (s.phase === 'hunt' && me.role === 'wolf'){ buzz([500, 150, 500]); beep(2); }
+        if (s.phase === 'vote' || s.phase === 'guess' || s.phase === 'word'){ buzz(250); beep(1); }
+      }
+    }
+    if (s.phase !== this.lastPhase && (s.phase === 'word' || s.phase === 'lobby')) this.showRole = s.phase === 'word';
+    this.wasMyTurn = myTurn; this.lastPhase = s.phase; this.st = s;
+    this.render();
+  }
+  click(e){
+    const b = e.target.closest('[data-act]'); if (!b || b.disabled) return;
+    wakeAudio(); keepAwake();
+    this.act(b.dataset.act, b.dataset.v);
+  }
+  act(a, v){
+    const s = this.st;
+    if (a === 'role'){ this.showRole = !this.showRole; this.render(); }
+    else if (a === 'ack'){ this.send({t:'ack'}); this.showRole = false; }
+    else if (a === 'ask'){ const i = $('askin', this.root); if (!i || !i.value.trim()) return; this.send({t:'ask', text:i.value}); i.value = ''; }
+    else if (a === 'guess'){ const i = $('guessin', this.root); if (!i || !i.value.trim()) return; this.send({t:'guess', text:i.value}); i.value = ''; }
+    else if (a === 'pick') this.send({t:'pick', target:+v});
+    else if (a === 'vote') this.send({t:'vote', target:+v});
+    else if (a === 'leave'){ location.href = baseUrl(); }
+  }
+  render(){ paint(this.root, this.screen ? this.screenView() : this.phoneView()); }
+  chatHtml(s, tall){
+    const me = s.me;
+    return `<div class="chat${tall ? ' tall' : ''}">${s.chat.length ? '' : '<div class="msg sys">아직 대화가 없어요</div>'}${s.chat.map(c =>
+      c.k === 'sys' ? `<div class="msg sys">${esc(c.text)}</div>`
+      : c.k === 'a' ? `<div class="msg a"><b>시장</b>${c.to ? `<small>${esc(c.to)}에게</small> ` : ''}${esc(c.text)}</div>`
+      : c.k === 'g' ? `<div class="msg g${c.ok ? ' ok' : ''}${me && c.pid === me.id ? ' me' : ''}"><b>${esc(c.name)}</b>정답 시도: ${esc(c.text)}${c.ok ? ' ✓' : ''}</div>`
+      : `<div class="msg q${me && c.pid === me.id ? ' me' : ''}"><b>${esc(c.name)}</b>${esc(c.text)}</div>`).join('')}</div>`;
+  }
+  roleCard(me, s){
+    const r = me.role;
+    let body = '';
+    if (r === 'wolf') body = `${me.word ? `<div class="secret">${esc(me.word)}</div><p>비밀 단어예요.</p>` : '<p>시장이 단어를 고르는 중이에요. 곧 여기에 나와요.</p>'}<p>${me.mates.length ? `같은 편 늑대인간: <b>${me.mates.map(esc).join(', ')}</b>` : '늑대인간은 나 혼자예요.'}</p><p>시민이 정답을 못 맞히게 헷갈리는 질문을 하세요. 정답이 나와도 예언자를 찾아내면 이겨요.</p>`;
+    else if (r === 'seer') body = `${me.word ? `<div class="secret">${esc(me.word)}</div><p>비밀 단어예요.</p>` : '<p>시장이 단어를 고르는 중이에요. 곧 여기에 나와요.</p>'}<p>질문으로 시민을 정답 쪽으로 슬쩍 이끄세요. 너무 티 나면 늑대인간에게 들켜요.</p>`;
+    else if (r === 'citizen') body = `<p style="font-size:19px">비밀 단어를 몰라요.</p><p>질문으로 단어를 맞히세요. 못 맞히면 투표로 늑대인간을 찾아야 이겨요.</p>`;
+    else body = '<p>이번 판은 구경해요. 다음 판부터 함께해요.</p>';
+    const R = RN[r] || '관전';
+    return `<div class="rolecard ${this.showRole ? 'on ' + r : ''}" data-act="role" role="button" tabindex="0">${this.showRole
+      ? `<div><div class="rn">${R}</div>${body}<p class="mute" style="margin-top:14px">눌러서 가리기</p></div>`
+      : `<div><div class="disp" style="font-size:30px">내 역할 카드</div><p>옆 사람이 못 보게 가리고 눌러 보세요.</p></div>`}</div>`;
+  }
+  phoneView(){
+    const s = this.st;
+    const head = `<div class="top"><span><b>${esc(this.name)}</b> <span class="mute">· 방 ${esc(this.code)}</span></span><span class="status ${this.bad ? 'bad' : ''}">${esc(this.status)}</span></div>`;
+    if (!s || !s.me) return head + `<div class="card"><h2>${this.kicked ? '방에서 나왔어요' : '들어가는 중'}</h2><p>${esc(this.status)}</p>${this.kicked ? '<button class="big" data-act="leave">처음으로</button>' : ''}</div>`;
+    const me = s.me, playing = me.role && me.role !== 'watch';
+    const roleBtn = playing ? `<button class="sm" data-act="role">${this.showRole ? '역할 가리기' : '내 역할 보기'}</button>` : '';
+    if (s.phase === 'lobby') return head + `<div class="card"><h2>입장 완료!</h2><p>선생님이 시작할 때까지 기다려 주세요. 지금 ${s.players.length}명 들어왔어요.</p><p class="mute">휴대폰 화면이 꺼지지 않게 해 두면 좋아요. 내 차례가 되면 진동이 울려요(아이폰은 진동 대신 소리와 화면으로 알려요).</p></div>`;
+    if (s.phase === 'end'){
+      const r = s.result, mine = (r.win === 'wolf') === (me.role === 'wolf');
+      return head + `<div class="banner ${r.win}"><h2>${r.win === 'wolf' ? '늑대인간 승리!' : '시민 승리!'}</h2><p>${playing ? (mine ? '우리 편이 이겼어요!' : '아쉽게 졌어요.') : ''}</p><p>${esc(r.why)}</p></div>
+        <div class="card"><h3>비밀 단어 <span class="word">${esc(r.word)}</span></h3><div class="people">${r.roles.map(x => `<span class="chip ${x.role}">${esc(x.name)} · ${RN[x.role]}</span>`).join('')}</div><p class="mute">선생님이 다음 판을 열 때까지 기다려 주세요.</p></div>` + this.chatHtml(s);
+    }
+    if (s.phase === 'word' || s.phase === 'ready'){
+      return head + `<h2>${s.phase === 'word' ? '역할이 정해졌어요' : '단어가 정해졌어요'}</h2>${this.roleCard(me, s)}
+        ${s.phase === 'ready' && playing ? (me.ack ? '<p class="mute">확인 완료! 질문이 곧 시작돼요.</p>' : '<button class="big" data-act="ack">확인했어요</button>') : '<p class="mute">시장이 비밀 단어를 고르는 중이에요.</p>'}`;
+    }
+    const pName = id => (s.players.find(x => x.id === id) || {}).name || '';
+    let top = '', input = '';
+    if (s.phase === 'ask'){
+      const myIdx = s.order.indexOf(me.id), myTurn = s.cur === me.id && !me.asked, ahead = myIdx - s.turn;
+      top = myTurn ? `<div class="turnbar mine"><h3>내 차례예요!</h3>예·아니요로 답할 수 있는 질문 하나를 보내세요. "정답은 ○○입니까?"도 돼요.</div>`
+        : `<div class="turnbar"><b>지금 차례: ${esc(pName(s.cur))}</b> <span class="mute">(${s.turn + 1}/${s.order.length})</span><br><span class="mute">${!playing ? '구경 중' : me.asked ? '내 질문은 끝났어요' : ahead > 0 ? `내 차례까지 ${ahead}명 남았어요` : ''}</span></div>`;
+      input = myTurn ? `<div class="send"><input id="askin" maxlength="120" placeholder="질문을 한 번만 보낼 수 있어요" data-enter="ask" autocomplete="off"><button class="teal" data-act="ask">보내기</button></div>`
+        : `<div class="send"><input disabled placeholder="${me.asked ? '질문을 이미 보냈어요' : '내 차례에만 쓸 수 있어요'}"><button disabled>보내기</button></div>`;
+    } else if (s.phase === 'guess'){
+      top = `<div class="turnbar mine"><h3>정답을 맞혀 보세요!</h3>${tmHtml(s.endLocal)}</div>`;
+      input = playing ? `<div class="send"><input id="guessin" maxlength="40" placeholder="정답이라고 생각하는 단어" data-enter="guess" autocomplete="off"><button class="teal" data-act="guess">맞히기</button></div>` : '';
+    } else if (s.phase === 'hunt'){
+      if (me.role === 'wolf'){
+        const opts = s.players.filter(x => x.id !== me.id && !me.mates.includes(x.name));
+        top = `<div class="turnbar mine"><h3>예언자를 찾아 한 명을 지목하세요</h3><p>늑대인간 중 한 명이라도 예언자를 맞히면 늑대인간 승리예요. 다른 늑대인간과 눈빛으로 상의해도 좋아요.</p>${tmHtml(s.endLocal)}</div>
+          <div class="targets">${opts.map(x => `<button data-act="pick" data-v="${x.id}" class="${me.pick === x.id ? 'sel' : ''}">${esc(x.name)}</button>`).join('')}</div><p class="mute">지목한 늑대인간: ${s.picked}/${s.wolves}명 · 바꿀 수 있어요</p>`;
+      } else top = `<div class="turnbar"><h3>정답이 나왔어요!</h3><p>지금 늑대인간이 예언자를 찾고 있어요. 조용히 기다려요.</p>${tmHtml(s.endLocal)}</div>`;
+    } else if (s.phase === 'vote'){
+      const opts = s.players.filter(x => x.id !== me.id);
+      top = `<div class="turnbar mine"><h3>늑대인간이라고 생각하는 사람에게 투표하세요</h3><p>가장 많이 받은 사람 중에 늑대인간이 있으면 시민 승리예요.</p>${tmHtml(s.endLocal)}</div>
+        ${playing ? `<div class="targets">${opts.map(x => `<button data-act="vote" data-v="${x.id}" class="${me.vote === x.id ? 'sel' : ''}">${esc(x.name)}</button>`).join('')}</div><p class="mute">투표 ${s.voted}/${s.players.length}명 · 바꿀 수 있어요</p>` : ''}`;
+    }
+    return head + `<div class="row" style="justify-content:space-between;margin-bottom:8px">${roleBtn}</div>${this.showRole && playing ? this.roleCard(me, s) : ''}${top}${this.chatHtml(s)}${input}`;
+  }
+  screenView(){
+    const s = this.st;
+    if (!s) return `<main><h2>큰 화면 연결 중</h2><p class="status ${this.bad ? 'bad' : ''}">${esc(this.status)}</p></main>`;
+    const pName = id => (s.players.find(x => x.id === id) || {}).name || '';
+    if (s.phase === 'lobby') return `<main><div class="two"><div><h1>늑대와 비밀 단어</h1><p style="font-size:20px">QR을 찍고 이름을 넣어 들어오세요.</p><div class="code">${esc(s.code)}</div>
+      <div class="people">${s.players.map(p => `<span class="chip ${p.online ? '' : 'off'}"><i class="dot"></i>${esc(p.name)}</span>`).join('')}</div><p class="mute">${s.players.length}명 들어왔어요</p></div>
+      <div><div class="qr" data-url="${esc(roomUrl(s.code))}"></div><p class="url">${esc(roomUrl(s.code))}</p></div></div></main>`;
+    if (s.phase === 'end'){ const r = s.result; return `<main><div class="banner ${r.win}"><h1>${r.win === 'wolf' ? '늑대인간 승리!' : '시민 승리!'}</h1><p style="font-size:22px">${esc(r.why)}</p></div><div class="card"><h2>비밀 단어 <span class="word">${esc(r.word)}</span></h2><div class="people">${r.roles.map(x => `<span class="chip ${x.role}">${esc(x.name)} · ${RN[x.role]}</span>`).join('')}</div></div></main>`; }
+    let side = '';
+    if (s.phase === 'word' || s.phase === 'ready') side = `<h2>${s.phase === 'word' ? '시장이 비밀 단어를 고르는 중' : '각자 역할을 확인하세요'}</h2><p style="font-size:20px">늑대인간 ${s.wolves}명 · 예언자 ${s.seers}명 · 시민 ${s.players.length - s.wolves - s.seers}명</p>`;
+    if (s.phase === 'ask') side = `<p class="mute">질문 ${s.turn + 1} / ${s.order.length}</p><h1>${esc(pName(s.cur))}</h1><p style="font-size:20px">${s.pending ? '시장이 답하는 중…' : '님의 질문 차례예요'}</p><p class="mute">다음: ${s.order.slice(s.turn + 1, s.turn + 4).map(id => esc(pName(id))).join(', ') || '마지막 차례'}</p>`;
+    if (s.phase === 'guess') side = `<h2>1분 동안 정답 맞히기!</h2>${tmHtml(s.endLocal)}<p style="font-size:20px">휴대폰에 정답을 적어 보내세요.</p>`;
+    if (s.phase === 'hunt') side = `<h2>정답이 나왔어요!</h2><p style="font-size:20px">늑대인간이 예언자를 찾는 중… (${s.picked}/${s.wolves})</p>${tmHtml(s.endLocal)}`;
+    if (s.phase === 'vote') side = `<h2>늑대인간을 찾아 투표!</h2><p style="font-size:20px">투표 ${s.voted} / ${s.players.length}</p>${tmHtml(s.endLocal)}`;
+    return `<main class="big"><div class="two"><div>${side}</div><div>${this.chatHtml(s, true)}</div></div></main>`;
+  }
+}
+
+/* ---------- 가상 학생 (연습 모드) ---------- */
+function addBot(host, name, i){
+  const [a, b] = localPair(); host.onLink(a);
+  const key = 'bot-' + i; let st = null, busy = false;
+  b.onData = m => { if (m.t !== 'state') return; st = m.s; act(); };
+  const later = (ms, f) => { busy = true; setTimeout(() => { busy = false; f(); }, ms); };
+  function act(){
+    if (!st || !st.me || busy) return; const me = st.me;
+    if (st.phase === 'ready' && !me.ack) later(400 + Math.random() * 2500, () => b.send({t:'ack'}));
+    else if (st.phase === 'ask' && st.cur === me.id && !me.asked) later(1500 + Math.random() * 1500, () => b.send({t:'ask', text:BOT_Q[Math.floor(Math.random() * BOT_Q.length)]}));
+    else if (st.phase === 'guess' && me.role === 'citizen' && Math.random() < 0.5) later(4000 + Math.random() * 8000, () => { const w = CATS[0].words; b.send({t:'guess', text:w[Math.floor(Math.random() * w.length)]}); });
+    else if (st.phase === 'hunt' && me.role === 'wolf' && !me.pick){ const o = st.players.filter(x => x.id !== me.id && !me.mates.includes(x.name)); later(2000 + Math.random() * 4000, () => b.send({t:'pick', target:o[Math.floor(Math.random() * o.length)].id})); }
+    else if (st.phase === 'vote' && !me.vote){ const o = st.players.filter(x => x.id !== me.id); later(2000 + Math.random() * 6000, () => b.send({t:'vote', target:o[Math.floor(Math.random() * o.length)].id})); }
+  }
+  b.send({t:'hello', key, name, bot:true});
+}
+
+/* ---------- 시장 화면 ---------- */
+class MayorUI {
+  constructor(root, host){
+    this.root = root; this.host = host; this.err = ''; this.status = host.demo ? '연습 모드' : '방을 여는 중…'; this.bad = false; this.custom = ''; this.peek = false;
+    host.onChange = () => this.render();
+    root.addEventListener('click', e => { const b = e.target.closest('[data-act]'); if (!b || b.disabled) return; wakeAudio(); keepAwake(); this.act(b.dataset.act, b.dataset.v); });
+    root.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.dataset.enter){ e.preventDefault(); this.act(e.target.dataset.enter); } });
+    root.addEventListener('change', e => { const c = this.host.s.cfg; if (e.target.id === 'cw') c.wolves = +e.target.value; if (e.target.id === 'cs') c.seers = +e.target.value; if (e.target.id === 'cc'){ c.cat = +e.target.value; this.host.newSugg(); } this.host.sync(); });
+  }
+  setStatus(k, t){ this.bad = k === 'bad'; this.status = t; this.render(); }
+  act(a, v){
+    const h = this.host; this.err = '';
+    if (a === 'deal') this.err = h.deal();
+    else if (a === 'kick') h.kick(+v);
+    else if (a === 'sugg'){ this.custom = v; this.render(); return; }
+    else if (a === 'more'){ h.newSugg(); }
+    else if (a === 'setword'){ const i = $('wordin', this.root); const w = (i && i.value.trim()) || this.custom; this.err = h.setWord(w); if (!this.err){ this.custom = ''; if (i) i.value = ''; } }
+    else if (a === 'redeal'){ this.err = h.deal(); }
+    else if (a === 'start') h.startAsk();
+    else if (a === 'ans') h.answer(v);
+    else if (a === 'free'){ const i = $('freein', this.root); if (i && i.value.trim()){ h.answer(i.value); i.value = ''; } return; }
+    else if (a === 'skip') h.skip();
+    else if (a === 'toguess') h.startGuess();
+    else if (a === 'accept') h.acceptGuess(+v);
+    else if (a === 'plus') h.plus(30000);
+    else if (a === 'endnow') h.endNow();
+    else if (a === 'lobby') h.toLobby();
+    else if (a === 'peek'){ this.peek = !this.peek; }
+    else if (a === 'close'){ if (this.confirmClose){ store.del('ww-host'); location.href = baseUrl(); return; } this.confirmClose = true; this.render(); setTimeout(() => { this.confirmClose = false; this.render(); }, 4000); return; }
+    else if (a === 'bots'){ const n = h.s.players.length; for (let i = 0; i < 8 && n + i < BOT_NAMES.length; i++) addBot(h, BOT_NAMES[n + i], n + i); }
+    this.render();
+  }
+  chat(s, guessMode){
+    return `<div class="chat">${s.chat.length ? '' : '<div class="msg sys">아직 대화가 없어요</div>'}${s.chat.map((c, i) =>
+      c.k === 'sys' ? `<div class="msg sys">${esc(c.text)}</div>`
+      : c.k === 'a' ? `<div class="msg a"><b>시장</b>${c.to ? `<small>${esc(c.to)}에게</small> ` : ''}${esc(c.text)}</div>`
+      : c.k === 'g' ? `<div class="msg g${c.ok ? ' ok' : ''}"><b>${esc(c.name)}</b>정답 시도: ${esc(c.text)}${c.ok ? ' ✓' : guessMode ? ` <button class="sm" data-act="accept" data-v="${i}">정답 인정</button>` : ''}</div>`
+      : `<div class="msg q"><b>${esc(c.name)}</b>${esc(c.text)}</div>`).join('')}</div>`;
+  }
+  render(){
+    const h = this.host, s = h.s, P = id => h.P(id), url = roomUrl(h.code);
+    const online = s.players.filter(p => p.online || p.bot);
+    const head = `<div class="top"><span><b>시장 화면</b> <span class="mute">· 방 ${esc(h.code)}</span> <span class="status ${this.bad ? 'bad' : ''}">${esc(this.status)}</span></span><button class="linkbtn" data-act="close">${this.confirmClose ? '한 번 더 누르면 방을 닫아요' : '방 닫기'}</button></div>`;
+    const word = s.word ? `<div class="row" style="margin:4px 0 10px"><span class="mute">비밀 단어</span> <button class="sm" data-act="peek">${this.peek ? esc(s.word) : '눌러서 보기'}</button><span class="mute">· 이 화면은 교실 TV에 띄우지 마세요</span></div>` : '';
+    let body = '';
+    if (s.phase === 'lobby'){
+      const n = online.length;
+      body = `<div class="two"><div>
+        <h2>학생들이 들어오는 중</h2><div class="code">${esc(h.code)}</div>
+        <p class="mute">QR을 찍거나, 이 페이지에서 <b>참가하기</b>를 누르고 방 코드를 넣어요.</p>
+        <div class="people">${s.players.map(p => `<span class="chip ${p.online || p.bot ? '' : 'off'}"><i class="dot"></i>${esc(p.name)} <button data-act="kick" data-v="${p.id}" aria-label="${esc(p.name)} 내보내기">✕</button></span>`).join('') || '<span class="mute">아직 아무도 없어요</span>'}</div>
+        <p><b>${n}명</b> 접속 중</p>
+        ${h.demo ? `<button data-act="bots">가상 학생 8명 더 넣기</button>` : ''}
+        <div class="card"><div class="grid">
+          <label>늑대인간<select id="cw"><option value="0">자동 (${autoWolves(n)}명)</option>${[1,2,3,4,5,6].map(i => `<option value="${i}"${s.cfg.wolves === i ? ' selected' : ''}>${i}명</option>`).join('')}</select></label>
+          <label>예언자<select id="cs"><option value="0">자동 (${autoSeers(n)}명)</option>${[1,2,3,4,5].map(i => `<option value="${i}"${s.cfg.seers === i ? ' selected' : ''}>${i}명</option>`).join('')}</select></label>
+          <label>추천 단어 주제<select id="cc">${CATS.map((c, i) => `<option value="${i}"${s.cfg.cat === i ? ' selected' : ''}>${c.name}</option>`).join('')}</select></label>
+        </div><button class="big" data-act="deal">역할 나누기</button><p class="err">${esc(this.err)}</p></div>
+      </div><div>${h.demo ? '' : `<div class="qr" data-url="${esc(url)}"></div><p class="url">${esc(url)}</p>`}
+        <div class="card"><p><b>교실 TV에는</b> 이 화면 대신, 컴퓨터로 QR 주소를 열고 <b>큰 화면으로 보기</b>를 누른 화면을 띄우세요. 이 화면에는 비밀 단어가 나와요.</p></div></div></div>`;
+    }
+    else if (s.phase === 'word'){
+      const sel = this.custom;
+      body = `<h2>비밀 단어를 골라 주세요</h2><p class="mute">고른 단어는 예언자와 늑대인간 휴대폰에만 보여요.</p>
+        <div class="sugg">${s.sugg.map(w => `<button data-act="sugg" data-v="${esc(w)}" class="${sel === w ? 'sel' : ''}">${esc(w)}</button>`).join('')}<button class="sm" data-act="more">다른 단어</button></div>
+        <div class="send" style="max-width:520px"><input id="wordin" maxlength="20" placeholder="직접 쓰기 (예: 운동 에너지)" data-enter="setword" autocomplete="off"><button class="big" data-act="setword">이 단어로 정하기</button></div>
+        <p class="mute">${sel ? `고른 단어: <b>${esc(sel)}</b> (직접 쓴 단어가 있으면 그게 먼저예요)` : ''}</p><p class="err">${esc(this.err)}</p>
+        <div class="people">${s.players.filter(p => p.role && p.role !== 'watch').map(p => `<span class="chip ${p.role}">${esc(p.name)} · ${RN[p.role]}</span>`).join('')}</div>
+        <button class="sm" data-act="redeal">역할 다시 나누기</button>`;
+    }
+    else if (s.phase === 'ready'){
+      const ps = h.inGame(), ack = ps.filter(p => p.ack).length;
+      body = word + `<h2>학생들이 역할을 확인하는 중</h2><p style="font-size:20px">확인 ${ack} / ${ps.length}명</p>
+        <div class="people">${ps.map(p => `<span class="chip ${p.ack ? p.role : 'off'}"><i class="dot"></i>${esc(p.name)}</span>`).join('')}</div>
+        <p class="mute">다 확인하지 않아도 시작할 수 있어요. 시작하면 순서가 무작위로 정해져요.</p><button class="big" data-act="start">질문 시작</button>`;
+    }
+    else if (s.phase === 'ask'){
+      const cur = P(s.order[s.turn]), q = s.pending;
+      body = word + `<div class="two"><div>
+        <p class="mute">질문 ${s.turn + 1} / ${s.order.length}</p>
+        <div class="qbox">${q ? `<div class="mute"><b>${esc(cur ? cur.name : '')}</b> ${cur ? RN[cur.role] : ''}</div><div class="q">${esc(q.text)}</div>
+          <div class="ans">${ANSWERS.map(([t, c]) => `<button class="${c}" data-act="ans" data-v="${t}">${t}</button>`).join('')}</div>
+          <div class="send"><input id="freein" maxlength="80" placeholder="직접 답하기 (예: 반만 맞아요)" data-enter="free" autocomplete="off"><button data-act="free">보내기</button></div>`
+          : `<h3>${esc(cur ? cur.name : '')} 님의 질문을 기다리는 중</h3><p class="mute">${cur && !cur.online && !cur.bot ? '이 학생은 연결이 끊겨 있어요. ' : ''}학생 휴대폰에 진동이 울렸어요.</p><button data-act="skip">이 학생 건너뛰기</button>`}</div>
+        <p class="mute">다음: ${s.order.slice(s.turn + 1, s.turn + 4).map(id => esc((P(id) || {}).name)).join(', ') || '마지막 차례'}</p>
+        <button class="sm" data-act="toguess">남은 차례 건너뛰고 1분 정답 맞히기로</button>
+      </div><div>${this.chat(s)}</div></div>`;
+    }
+    else if (s.phase === 'guess'){
+      body = word + `<div class="two"><div><h2>1분 동안 정답 맞히기</h2>${tmHtml(s.endAt)}<p class="mute">학생이 보낸 답이 단어와 같으면 자동으로 정답 처리돼요. 비슷한 말이면 <b>정답 인정</b>을 눌러 주세요.</p>
+        <div class="row"><button data-act="plus">+30초</button><button data-act="endnow">못 맞힌 걸로 끝내기</button></div></div><div>${this.chat(s, true)}</div></div>`;
+    }
+    else if (s.phase === 'hunt'){
+      const wolves = h.inGame().filter(p => p.role === 'wolf');
+      body = word + `<div class="two"><div><h2>늑대인간이 예언자를 찾는 중</h2>${tmHtml(s.endAt)}
+        <div class="people">${wolves.map(p => `<span class="chip wolf">${esc(p.name)} → ${p.pick ? esc((P(p.pick) || {}).name) : '아직'}</span>`).join('')}</div>
+        <div class="row"><button data-act="plus">+30초</button><button class="big" data-act="endnow">지금 결과 보기</button></div></div><div>${this.chat(s)}</div></div>`;
+    }
+    else if (s.phase === 'vote'){
+      const ps = h.inGame(), voted = ps.filter(p => p.vote).length, tally = {};
+      ps.forEach(p => { if (p.vote) tally[p.vote] = (tally[p.vote] || 0) + 1; });
+      body = word + `<div class="two"><div><h2>늑대인간 찾기 투표</h2>${tmHtml(s.endAt)}<p style="font-size:20px">투표 ${voted} / ${ps.length}명</p>
+        <div class="people">${Object.entries(tally).sort((a, b) => b[1] - a[1]).map(([id, n]) => `<span class="chip">${esc((P(+id) || {}).name)} ${n}표</span>`).join('')}</div>
+        <div class="row"><button data-act="plus">+30초</button><button class="big" data-act="endnow">투표 마감</button></div></div><div>${this.chat(s)}</div></div>`;
+    }
+    else if (s.phase === 'end'){
+      const r = s.result;
+      body = `<div class="banner ${r.win}"><h1>${r.win === 'wolf' ? '늑대인간 승리!' : '시민 승리!'}</h1><p style="font-size:20px;margin-top:8px">${esc(r.why)}</p></div>
+        <div class="card"><h2>비밀 단어 <span class="word">${esc(r.word)}</span></h2><div class="people">${r.roles.map(x => `<span class="chip ${x.role}">${esc(x.name)} · ${RN[x.role]}</span>`).join('')}</div></div>
+        <button class="big" data-act="lobby">다음 판 준비</button>`;
+    }
+    const html = head + body;
+    paint(this.root, this.host.demo ? html : `<main>${html}</main>`);
+  }
+}
+
+/* ---------- 첫 화면 ---------- */
+const NIGHT = `<svg viewBox="0 0 1200 420" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+<circle cx="980" cy="110" r="62" fill="#efe9ff"/><circle cx="1004" cy="96" r="58" fill="#1d1640"/>
+${[[90,60],[210,140],[340,50],[470,120],[600,70],[730,30],[820,150],[1120,60],[1150,200],[40,190],[520,200],[680,190]].map(([x,y],i)=>`<circle cx="${x}" cy="${y}" r="${i%3?1.6:2.6}" fill="#efe9ff" opacity=".8"/>`).join('')}
+<path d="M0 330 Q300 280 600 320 T1200 300 V420 H0Z" fill="#191233"/>
+${[[40,250,120,170],[180,280,90,140],[290,230,130,190],[440,270,100,150],[560,220,150,200],[730,260,110,160],[860,240,140,180],[1020,275,95,145],[1120,250,80,170]].map(([x,y,w,h],i)=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="#0d0a1f"/><path d="M${x-8} ${y} L${x+w/2} ${y-44} L${x+w+8} ${y}Z" fill="#0d0a1f"/>`+[0,1].map(r=>[0,1].map(c=>{const lit=(i+r+c)%3!==0;const red=i===4&&r===1&&c===0;return lit?`<rect x="${x+16+c*(w/2-6)}" y="${y+24+r*48}" width="${w/2-28}" height="28" rx="3" fill="${red?'#ff5a6e':'#ffe7a8'}" opacity="${red?1:.85}"/>`:''}).join('')).join('')).join('')}
+<g fill="#0d0a1f"><path d="M650 220 l10 -26 l8 18 l12 -6 l-4 18z"/></g>
+<path d="M0 395 H1200 V420 H0Z" fill="#08061a"/>
+</svg>`;
+const RULES = `<details class="card"><summary>게임 규칙 (한 판 10~15분)</summary><ol class="steps">
+<li><b>입장:</b> 모두 QR을 찍고 이름을 넣어 들어와요. 선생님은 <b>시장</b>이에요.</li>
+<li><b>역할:</b> 학생들은 무작위로 예언자, 늑대인간, 시민이 돼요. 시장이 비밀 단어를 고르면 예언자와 늑대인간 휴대폰에만 단어가 보여요. 늑대인간끼리는 서로 누구인지 알아요.</li>
+<li><b>질문 한 바퀴:</b> 무작위 순서로 한 사람씩 질문을 딱 한 번 보내요. 내 차례가 되면 휴대폰이 진동하고 입력창이 열려요. 시장은 예, 아니요, 글쎄요 같은 말로 답하고, 모든 질문과 답은 모두의 화면에 보여요. 차례에 "정답은 ○○입니까?"라고 물어도 돼요.</li>
+<li><b>1분 정답 맞히기:</b> 한 바퀴가 끝나면 1분 동안 누구나 정답을 여러 번 보낼 수 있어요.</li>
+<li><b>정답이 나오면:</b> 시민 쪽 승리에 가까워요. 하지만 1분 동안 늑대인간이 한 명씩 예언자를 지목해서, 한 명이라도 예언자를 맞히면 늑대인간 승리예요.</li>
+<li><b>정답을 못 맞히면:</b> 늑대인간 쪽이 유리해요. 하지만 1분 30초 동안 이야기하고 모두 휴대폰으로 투표해서, 가장 많은 표를 받은 사람(동점이면 모두) 중에 늑대인간이 있으면 시민 승리예요.</li>
+<li>아무도 탈락하지 않아요. 끝나면 같은 방에서 바로 다음 판을 해요.</li></ol>
+<div class="roles"><div class="role mayor"><b>시장 (선생님)</b>비밀 단어를 고르고 질문에 답해요.</div><div class="role seer"><b>예언자</b>단어를 알아요. 들키지 않게 시민을 정답으로 이끌어요.</div><div class="role wolf"><b>늑대인간</b>단어와 동료를 알아요. 시민을 헷갈리게 해요.</div><div class="role"><b>시민</b>질문으로 단어를 맞히고, 늑대인간을 찾아요.</div></div></details>`;
+
+const root = document.getElementById('root');
+const qs = new URLSearchParams(location.search);
+function home(msg){
+  const saved = store.get('ww-host', null), fresh = saved && Date.now() - saved.at < 6 * 3600e3 && saved.s.phase !== undefined;
+  root.innerHTML = `<div class="hero">${NIGHT}<div class="t"><h1>늑대와 비밀 단어</h1><p>선생님은 시장, 우리 반 누군가는 늑대인간. 한 사람씩 질문하고 비밀 단어를 맞히는 하룻밤 추리 게임이에요. 아무도 탈락하지 않아요.</p></div></div>
+  <main>${/github\.io$/.test(location.hostname) ? '<p><a class="linkbtn" href="../">← 게임 목록</a></p>' : ''}${msg ? `<p class="err">${esc(msg)}</p>` : ''}
+  <div class="pick">
+    <button class="main" data-go="join"><b>참가하기</b><span>학생용. 방 코드와 이름을 넣고 들어가요.</span></button>
+    <button data-go="host"><b>시장으로 방 만들기</b><span>선생님용. 선생님 휴대폰이나 태블릿에서 열어 주세요.</span></button>
+    ${fresh ? `<button data-go="rehost"><b>방 ${esc(saved.code)} 다시 열기</b><span>새로고침했거나 화면이 꺼졌을 때. 학생들은 자동으로 다시 연결돼요.</span></button>` : ''}
+    <button data-go="screen"><b>큰 화면으로 보기</b><span>교실 TV용. 비밀 단어 없이 차례와 채팅만 보여요.</span></button>
+    <button data-go="demo"><b>연습 모드</b><span>가상 학생들과 혼자 한 판 해 봐요. 오른쪽 휴대폰에서 학생 1명도 직접 해 볼 수 있어요.</span></button>
+  </div><p class="mute">각자 휴대폰으로 하는 진짜 게임(참가하기, 방 만들기, 큰 화면)은 GitHub 주소에서 열어야 연결돼요. Claude 안에서는 연습 모드로 미리 해 볼 수 있어요.</p>${RULES}</main>`;
+  root.querySelectorAll('[data-go]').forEach(b => b.onclick = () => { wakeAudio(); keepAwake(); route(b.dataset.go); });
+}
+function joinForm(screen, err){
+  const last = store.get('ww-last', {});
+  root.innerHTML = `<main><div class="top"><h2>${screen ? '큰 화면으로 보기' : '참가하기'}</h2><button class="linkbtn" id="back">처음으로</button></div>
+    <div class="card"><div class="grid">
+      <label>방 코드<input id="jc" inputmode="numeric" maxlength="4" value="${esc(qs.get('room') || last.code || '')}" style="font-size:26px;letter-spacing:.2em"></label>
+      ${screen ? '' : `<label>이름 <small>예: 7 김민수</small><input id="jn" maxlength="16" value="${esc(last.name || '')}" autocomplete="off" style="font-size:22px"></label>`}
+    </div><button class="big" id="jgo">${screen ? '연결하기' : '들어가기'}</button><p class="err" id="jerr">${esc(err || '')}</p></div>${RULES}</main>`;
+  $('back').onclick = () => { history.replaceState(null, '', baseUrl()); home(); };
+  const go = () => {
+    wakeAudio(); keepAwake();
+    const code = $('jc').value.replace(/\D/g, ''), name = screen ? '' : clean($('jn').value, 16);
+    if (code.length !== 4){ $('jerr').textContent = '방 코드 4자리를 넣어 주세요.'; return; }
+    if (!screen && !name){ $('jerr').textContent = '이름을 넣어 주세요.'; return; }
+    if (!screen) store.set('ww-last', {code, name});
+    peerReady(ok => {
+      if (!ok){ $('jerr').textContent = '연결 도구를 불러오지 못했어요. 인터넷 연결을 확인하거나, 이 주소를 Claude 밖(GitHub 주소)에서 열어 주세요.'; return; }
+      root.innerHTML = '<main id="cl"></main>';
+      new Client($('cl'), {code, name, screen, key:myKey()}).start();
+    });
+  };
+  $('jgo').onclick = go;
+  root.querySelectorAll('input').forEach(i => i.addEventListener('keydown', e => { if (e.key === 'Enter') go(); }));
+}
+function startHost(code, saved){
+  peerReady(ok => {
+    if (!ok){ home('연결 도구를 불러오지 못했어요. 인터넷 연결을 확인하거나, Claude 밖(GitHub 주소)에서 열어 주세요. 여기서는 연습 모드를 쓸 수 있어요.'); return; }
+    const host = new Host(code, false); if (saved) host.restore(saved);
+    root.innerHTML = '<div id="mr"></div>';
+    const ui = new MayorUI($('mr'), host); ui.render();
+    hostPeer(host, (k, t) => ui.setStatus(k, t));
+    addEventListener('beforeunload', e => { if (host.s.phase !== 'lobby' || host.s.players.length){ e.preventDefault(); e.returnValue = ''; } });
+  });
+}
+function startDemo(){
+  const host = new Host('연습', true);
+  root.innerHTML = `<main><div class="demo"><div id="hb"></div><div><p class="mute" style="text-align:center">학생 휴대폰 미리보기 (나)</p><div class="phone" id="pb"></div></div></div></main>`;
+  const ui = new MayorUI($('hb'), host);
+  const [a, b] = localPair(); host.onLink(a);
+  new Client($('pb'), {code:'연습', name:'나', key:'demo-me', local:b, phone:true}).start();
+  for (let i = 0; i < 15; i++) addBot(host, BOT_NAMES[i], i);
+  ui.render();
+}
+function route(r){
+  if (r === 'join') joinForm(false);
+  else if (r === 'screen') joinForm(true);
+  else if (r === 'host') startHost(String(1000 + Math.floor(Math.random() * 9000)));
+  else if (r === 'rehost'){ const sv = store.get('ww-host', null); if (sv) startHost(sv.code, sv); else home(); }
+  else if (r === 'demo') startDemo();
+}
+if (qs.get('room')) joinForm(false); else home();
+window.__ww = { Host, Client, guessMatch, addBot, localPair, MayorUI };
+}
+</script>
+</body>
+</html>
