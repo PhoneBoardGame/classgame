@@ -446,7 +446,7 @@ class Client {
         if (s.phase === 'vote' || s.phase === 'guess' || s.phase === 'word'){ buzz(250); beep(1); }
       }
     }
-    if (s.phase !== this.lastPhase && (s.phase === 'word' || s.phase === 'lobby')) this.showRole = s.phase === 'word';
+    if (s.phase !== this.lastPhase && (s.phase === 'word' || s.phase === 'lobby')) this.showRole = false;
     this.wasMyTurn = myTurn; this.lastPhase = s.phase; this.st = s;
     this.render();
   }
