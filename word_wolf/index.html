@@ -268,8 +268,14 @@ class Host {
     this.sync(); return '';
   }
   startAsk(){
-    const s = this.s; s.order = shuffle(this.inGame()).map(p => p.id); s.turn = 0; s.pending = null; s.endAt = 0;
+    const s = this.s; s.order = shuffle(this.inGame()).map(p => p.id); s.turn = 0; s.pending = null; s.endAt = 0; s.lap = 1;
     s.phase = 'ask'; this.sys('질문 순서가 정해졌어요. 차례가 된 사람은 질문 하나를 보내세요.'); this.sync();
+  }
+  nextLap(){
+    const s = this.s; if (s.phase !== 'lapend') return;
+    s.lap = (s.lap || 1) + 1; this.inGame().forEach(p => p.asked = false);
+    s.order = shuffle(this.inGame()).map(p => p.id); s.turn = 0; s.pending = null; s.endAt = 0;
+    s.phase = 'ask'; this.sys(`${s.lap}바퀴째! 새 무작위 순서로 한 사람씩 질문 하나를 더 해요.`); this.sync();
   }
   answer(text){
     const s = this.s; text = clean(text, 80); if (!text) return;
@@ -280,8 +286,8 @@ class Host {
     this.sync();
   }
   skip(){ const s = this.s; const p = this.P(s.order[s.turn]); if (p) this.sys(`${p.name} 님 차례를 건너뛰었어요.`); s.pending = null; this.advance(); }
-  advance(){ const s = this.s; s.turn++; if (s.turn >= s.order.length) this.startGuess(); else this.sync(); }
-  startGuess(){ const s = this.s; s.phase = 'guess'; s.pending = null; s.endAt = Date.now() + 60000; this.sys('한 바퀴 끝! 1분 동안 정답을 맞혀 보세요. 한 사람에 한 번만 보낼 수 있어요.'); this.sync(); }
+  advance(){ const s = this.s; s.turn++; if (s.turn >= s.order.length){ s.phase = 'lapend'; s.pending = null; this.sys(`${s.lap > 1 ? s.lap + '바퀴째도' : '한 바퀴'} 끝! 시장이 한 바퀴 더 돌지, 정답 맞히기로 갈지 고르는 중이에요.`); this.sync(); } else this.sync(); }
+  startGuess(){ const s = this.s; if (!['ask','lapend'].includes(s.phase)) return; s.phase = 'guess'; s.pending = null; s.endAt = Date.now() + 60000; this.sys('1분 동안 정답을 맞혀 보세요. 한 사람에 한 번만 보낼 수 있어요.'); this.sync(); }
   correct(why){
     const s = this.s; s.phase = 'hunt'; s.endAt = Date.now() + 60000; s.guessed = true;
     s.players.forEach(p => p.pick = null);
@@ -331,7 +337,7 @@ class Host {
   view(p){
     const s = this.s, now = Date.now();
     const v = {
-      phase:s.phase, code:this.code, round:s.round,
+      phase:s.phase, code:this.code, round:s.round, lap:s.lap || 1,
       players:s.players.filter(x => s.phase === 'lobby' || (x.role && x.role !== 'watch')).map(x => ({id:x.id, name:x.name, online:x.online || !!x.bot})),
       watchers:s.players.filter(x => x.role === 'watch').length,
       order:s.order, turn:s.turn, cur:s.phase === 'ask' ? s.order[s.turn] || 0 : 0,
@@ -508,9 +514,11 @@ class Client {
     if (s.phase === 'ask'){
       const myIdx = s.order.indexOf(me.id), myTurn = s.cur === me.id && !me.asked, ahead = myIdx - s.turn;
       top = myTurn ? `<div class="turnbar mine"><h3>내 차례예요!</h3>예·아니요로 답할 수 있는 질문 하나를 보내세요. "정답은 ○○입니까?"도 돼요.</div>`
-        : `<div class="turnbar"><b>지금 차례: ${esc(pName(s.cur))}</b> <span class="mute">(${s.turn + 1}/${s.order.length})</span><br><span class="mute">${!playing ? '구경 중' : me.asked ? '내 질문은 끝났어요' : ahead > 0 ? `내 차례까지 ${ahead}명 남았어요` : ''}</span></div>`;
+        : `<div class="turnbar"><b>지금 차례: ${esc(pName(s.cur))}</b> <span class="mute">(${s.lap > 1 ? s.lap + '바퀴째 · ' : ''}${s.turn + 1}/${s.order.length})</span><br><span class="mute">${!playing ? '구경 중' : me.asked ? '내 질문은 끝났어요' : ahead > 0 ? `내 차례까지 ${ahead}명 남았어요` : ''}</span></div>`;
       input = myTurn ? `<div class="send"><input id="askin" maxlength="120" placeholder="질문을 한 번만 보낼 수 있어요" data-enter="ask" autocomplete="off"><button class="teal" data-act="ask">보내기</button></div>`
         : `<div class="send"><input disabled placeholder="${me.asked ? '질문을 이미 보냈어요' : '내 차례에만 쓸 수 있어요'}"><button disabled>보내기</button></div>`;
+    } else if (s.phase === 'lapend'){
+      top = `<div class="turnbar"><h3>${s.lap > 1 ? s.lap + '바퀴째도' : '한 바퀴'} 끝!</h3><p>시장이 한 바퀴 더 돌지, 정답 맞히기로 갈지 고르는 중이에요.</p></div>`;
     } else if (s.phase === 'guess'){
       top = `<div class="turnbar mine"><h3>정답을 맞혀 보세요!</h3><p>${me.gTried ? '정답 시도를 보냈어요. 다른 친구들을 기다려요.' : '한 번만 보낼 수 있어요. 신중하게!'}</p>${tmHtml(s.endLocal)}</div>`;
       input = !playing ? '' : me.gTried ? `<div class="send"><input disabled placeholder="정답 시도를 이미 보냈어요"><button disabled>맞히기</button></div>`
@@ -538,7 +546,8 @@ class Client {
     if (s.phase === 'end'){ const r = s.result; return `<main><div class="banner ${r.win}"><h1>${r.win === 'wolf' ? '늑대인간 승리!' : '시민 승리!'}</h1><p style="font-size:22px">${esc(r.why)}</p></div><div class="card"><h2>비밀 단어 <span class="word">${esc(r.word)}</span></h2><div class="people">${r.roles.map(x => `<span class="chip ${x.role}">${esc(x.name)} · ${RN[x.role]}</span>`).join('')}</div></div></main>`; }
     let side = '';
     if (s.phase === 'word' || s.phase === 'ready') side = `<h2>${s.phase === 'word' ? '시장이 비밀 단어를 고르는 중' : '각자 역할을 확인하세요'}</h2><p style="font-size:20px">늑대인간 ${s.wolves}명 · 예언자 ${s.seers}명 · 시민 ${s.players.length - s.wolves - s.seers}명</p>`;
-    if (s.phase === 'ask') side = `<p class="mute">질문 ${s.turn + 1} / ${s.order.length}</p><h1>${esc(pName(s.cur))}</h1><p style="font-size:20px">${s.pending ? '시장이 답하는 중…' : '님의 질문 차례예요'}</p><p class="mute">다음: ${s.order.slice(s.turn + 1, s.turn + 4).map(id => esc(pName(id))).join(', ') || '마지막 차례'}</p>`;
+    if (s.phase === 'lapend') side = `<h2>${s.lap > 1 ? s.lap + '바퀴째도' : '한 바퀴'} 끝!</h2><p style="font-size:20px">시장이 한 바퀴 더 돌지, 정답 맞히기로 갈지 고르는 중이에요.</p>`;
+    if (s.phase === 'ask') side = `<p class="mute">${s.lap > 1 ? s.lap + '바퀴째 · ' : ''}질문 ${s.turn + 1} / ${s.order.length}</p><h1>${esc(pName(s.cur))}</h1><p style="font-size:20px">${s.pending ? '시장이 답하는 중…' : '님의 질문 차례예요'}</p><p class="mute">다음: ${s.order.slice(s.turn + 1, s.turn + 4).map(id => esc(pName(id))).join(', ') || '마지막 차례'}</p>`;
     if (s.phase === 'guess') side = `<h2>1분 동안 정답 맞히기!</h2>${tmHtml(s.endLocal)}<p style="font-size:20px">휴대폰에 정답을 적어 보내세요.</p>`;
     if (s.phase === 'hunt') side = `<h2>정답이 나왔어요!</h2><p style="font-size:20px">늑대인간이 예언자를 찾는 중… (${s.picked}/${s.wolves})</p>${tmHtml(s.endLocal)}`;
     if (s.phase === 'vote') side = `<h2>늑대인간을 찾아 투표!</h2><p style="font-size:20px">투표 ${s.voted} / ${s.players.length}</p>${tmHtml(s.endLocal)}`;
@@ -586,6 +595,7 @@ class MayorUI {
     else if (a === 'free'){ const i = $('freein', this.root); if (i && i.value.trim()){ h.answer(i.value); i.value = ''; } return; }
     else if (a === 'skip') h.skip();
     else if (a === 'toguess') h.startGuess();
+    else if (a === 'nextlap') h.nextLap();
     else if (a === 'accept') h.acceptGuess(+v);
     else if (a === 'plus') h.plus(30000);
     else if (a === 'endnow') h.endNow();
@@ -642,7 +652,7 @@ class MayorUI {
     else if (s.phase === 'ask'){
       const cur = P(s.order[s.turn]), q = s.pending;
       body = word + `<div class="two"><div>
-        <p class="mute">질문 ${s.turn + 1} / ${s.order.length}</p>
+        <p class="mute">${(s.lap || 1) > 1 ? s.lap + '바퀴째 · ' : ''}질문 ${s.turn + 1} / ${s.order.length}</p>
         <div class="qbox">${q ? `<div class="mute"><b>${esc(cur ? cur.name : '')}</b> ${cur ? RN[cur.role] : ''}</div><div class="q">${esc(q.text)}</div>
           <div class="ans">${ANSWERS.map(([t, c]) => `<button class="${c}" data-act="ans" data-v="${t}">${t}</button>`).join('')}</div>
           <div class="send"><input id="freein" maxlength="80" placeholder="직접 답하기 (예: 반만 맞아요)" data-enter="free" autocomplete="off"><button data-act="free">보내기</button></div>`
@@ -650,6 +660,10 @@ class MayorUI {
         <p class="mute">다음: ${s.order.slice(s.turn + 1, s.turn + 4).map(id => esc((P(id) || {}).name)).join(', ') || '마지막 차례'}</p>
         <button class="sm" data-act="toguess">남은 차례 건너뛰고 1분 정답 맞히기로</button>
       </div><div>${this.chat(s)}</div></div>`;
+    }
+    else if (s.phase === 'lapend'){
+      body = word + `<div class="two"><div><h2>${(s.lap || 1) > 1 ? s.lap + '바퀴째도' : '한 바퀴'} 끝났어요</h2><p>질문을 더 받을지, 바로 정답 맞히기로 갈지 골라 주세요.</p>
+        <div class="row"><button data-act="nextlap">한 바퀴 더 (새 무작위 순서)</button><button class="big" data-act="toguess">1분 정답 맞히기 시작</button></div></div><div>${this.chat(s)}</div></div>`;
     }
     else if (s.phase === 'guess'){
       body = word + `<div class="two"><div><h2>1분 동안 정답 맞히기</h2>${tmHtml(s.endAt)}<p>정답 시도 ${h.inGame().filter(p => p.gTried).length} / ${h.inGame().length}명 <span class="mute">· 한 사람에 한 번</span></p><p class="mute">학생이 보낸 답이 단어와 같으면 자동으로 정답 처리돼요. 비슷한 말이면 <b>정답 인정</b>을 눌러 주세요.</p>
